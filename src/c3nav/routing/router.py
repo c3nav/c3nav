@@ -1,4 +1,5 @@
 import logging
+import math
 import operator
 import pickle
 from collections import deque, namedtuple
@@ -14,7 +15,8 @@ import numpy as np
 from django.conf import settings
 from django.core.cache import cache
 from django.utils.functional import cached_property, Promise
-from shapely import prepared
+from shapely import prepared, hausdorff_distance
+from shapely.affinity import scale
 from shapely.geometry import LineString, Point, Polygon, MultiPolygon
 from shapely.ops import unary_union
 from twisted.protocols.amp import Decimal
@@ -29,6 +31,8 @@ from c3nav.mapdata.utils.locations import CustomLocation
 from c3nav.routing.exceptions import LocationUnreachable, NoRouteFound, NotYetRoutable
 from c3nav.routing.models import RouteOptions
 from c3nav.routing.route import Route
+
+from c3nav.routing.utils.z_convex_volume import ZConvexVolumeBuilder, ZConvexVolume
 
 try:
     from asgiref.local import Local as LocalContext
@@ -95,6 +99,9 @@ class Router:
                     space.pk for space in level.spaces.all()
                 )
 
+            for area in level.altitudeareas.all():
+                area.geometry = unwrap_geom(area.geometry).buffer(0)
+
             for space in level.spaces.all():
                 # create space geometries
                 accessible_geom = space.geometry.difference(unary_union(
@@ -144,10 +151,9 @@ class Router:
                     space.areas.add(area.pk)
 
                 for area in level.altitudeareas.all():
-                    area.geometry = unwrap_geom(area.geometry).buffer(0)
                     if not space.geometry_prep.intersects(unwrap_geom(area.geometry)):
                         continue
-                    for subgeom in assert_multipolygon(accessible_geom.intersection(unwrap_geom(area.geometry))):
+                    for subgeom in assert_multipolygon(this_accessible_area):
                         if subgeom.is_empty:
                             continue
                         area_clear_geom = unary_union(tuple(get_rings(subgeom.difference(obstacles_geom))))
@@ -742,6 +748,50 @@ class RouterSpace(BaseRouterProxy[Space]):
             for altitudearea in self.altitudeareas
         ) * 100) + int((self.height or 2) * 100)
         return minz, maxz
+
+    def closest_distance(self, point) -> float | None:
+        """ point in cm, result in cm """
+        scaled_point = scale(point, 0.01, 0.01, 0, origin=(0, 0))
+        if not point.has_z:
+            return self.geometry.distance(scaled_point) * 100
+
+        if not self.altitudeareas:
+            return None
+
+        height = int((self.height or 2))
+        distances = np.array(tuple((
+            altitudearea.geometry.distance(scaled_point) * 100,
+            min(abs(z-point.z) for z in chain.from_iterable(
+                (z, z+height) for z in (
+                    (int(altitudearea.altitude * 100),)
+                    if altitudearea.altitude else
+                    (int(p.altitude*100) for p in altitudearea.points)
+                )
+            ))
+        ) for altitudearea in self.altitudeareas))
+        return math.floor(np.min(np.linalg.norm(distances, axis=1)))
+
+    def furthest_distance(self, point) -> float | None:
+        """ point in cm, result in cm """
+        scaled_point = scale(point, 0.01, 0.01, 0, origin=(0, 0))
+        if not point.has_z:
+            return hausdorff_distance(self.geometry, scaled_point)*100
+
+        if not self.altitudeareas:
+            return None
+
+        height = int((self.height or 2) * 100)
+        distances = np.array(tuple((
+            hausdorff_distance(altitudearea.geometry, scaled_point)*100,
+            max(abs(z - point.z) for z in chain.from_iterable(
+                (z, z + height) for z in (
+                    (int(altitudearea.altitude * 100),)
+                    if altitudearea.altitude else
+                    (int(p.altitude * 100) for p in altitudearea.points)
+                )
+            ))
+        ) for altitudearea in self.altitudeareas))
+        return math.ceil(np.max(np.linalg.norm(distances, axis=1)))
 
 
 @dataclass
