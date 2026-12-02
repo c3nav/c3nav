@@ -497,10 +497,7 @@ editor = {
         // listener for form submits in the sidebar.
         e.preventDefault();
         if (editor._loading_geometry || $(this).is('.creation-lock') || $(this).is('.scan-lock')) return;
-        if (editor._staircase_layer) {
-            editor._staircase_submit($(this));
-            return;
-        }
+        if (editor._staircase_layer) editor._staircase_submit();
         var data = $(this).serialize();
         var btn = $(this).data('btn');
         if (btn !== undefined && btn !== null) {
@@ -1361,6 +1358,7 @@ editor = {
             var form = geometry_field.closest('form');
             var options, mapitem_type = form.attr('data-new');
             var geometry_value = geometry_field.val();
+            let staircase = !!$("#staircase-steps").length;
             if (geometry_value === 'null') geometry_value = '';
             if (geometry_value) {
                 editor._creating_type = null;
@@ -1370,7 +1368,7 @@ editor = {
                 } else if (mapitem_type) {
                     // creating a new geometry, already drawn but form was rejected
                     options = editor._get_mapitem_type_style(mapitem_type);
-                    if (mapitem_type === 'area' || mapitem_type === 'staircase') {
+                    if (mapitem_type === 'area' || staircase) {
                         options.fillOpacity = 0.5;
                     }
                 }
@@ -1385,7 +1383,7 @@ editor = {
             } else if (form.is('[data-new]')) {
                 // create new geometry
                 options = editor._get_mapitem_type_style(mapitem_type);
-                if (mapitem_type === 'area' || mapitem_type === 'staircase') {
+                if (mapitem_type === 'area' || staircase) {
                     options.fillOpacity = 0.5;
                 }
                 form.addClass('creation-lock');
@@ -1412,7 +1410,9 @@ editor = {
 
                 let selected_geomtype = geomtypes[0];
 
-                if (geomtypes.length > 1) {
+                if (staircase) {
+                    selected_geomtype = "polygon";
+                } else if (geomtypes.length > 1) {
                     const selector = $('<select id="geomtype-selector"></select>');
                     const geomtypeNames = {
                         polygon: 'Polygon',
@@ -1435,9 +1435,7 @@ editor = {
                 startGeomEditing(selected_geomtype);
             }
 
-            if (mapitem_type === 'staircase') {
-                editor._setup_staircase_editing();
-            }
+            if (staircase) editor._setup_staircase_editing();
         }
     },
     _make_editing_layer: function(geojson) {
@@ -1726,7 +1724,7 @@ editor = {
     _setup_staircase_editing: function() {
         editor._staircase_steps_count = 10;
         editor._staircase_layer = L.layerGroup().addTo(editor.map);
-        $('#stairway-steps').on('input', function() {
+        $('#staircase-steps').on('input', function() {
             editor._staircase_steps_count = parseInt($(this).val()) || 10;
             editor._update_staircase_preview();
         });
@@ -1846,42 +1844,18 @@ editor = {
         });
     },
 
-    _staircase_submit: function(form) {
-        const csrfmiddlewaretoken = form.find('input[name=csrfmiddlewaretoken]').attr('value');
-        const import_tag = form.find('input[name=import_tag]').val();
-        const space = form.attr('space');
-        const lines = editor._get_staircase_lines();
-
-        const save_stair = l => fetch("/editor/spaces/" + space + "/stairs/create", {
-            method: "POST",
-            headers: {
-            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-            "X-Requested-With": "XMLHttpRequest",
-            },
-            body: "csrfmiddlewaretoken=" + encodeURIComponent(csrfmiddlewaretoken) +
-                "&geometry=" + encodeURIComponent(JSON.stringify({
-                    type: "LineString",
-                    coordinates: [[l[0]["lng"], l[0]["lat"]], [l[1]["lng"], l[1]["lat"]]]
-                })) +
-                "&import_tag=" + encodeURIComponent(import_tag),
+    _staircase_submit: function() {
+        let encodedLines = editor._get_staircase_lines().map(l => JSON.stringify({
+            type: "LineString",
+            coordinates: [[l[0]["lng"], l[0]["lat"]], [l[1]["lng"], l[1]["lat"]]]
+        }));
+        $("[name$=-geometry]").remove();
+        let input = $("#id_form-TOTAL_FORMS");
+        input.val(encodedLines.length-1);
+        $("#id_geometry").val(encodedLines[0]);
+        encodedLines.slice(1).forEach((encodedLine, i) => {
+            input.after($('<input type="hidden">').attr("name", `form-${i}-geometry`).val(encodedLine));
         });
-
-        const complete_redirect = () => {
-            form.remove();
-            window.location.href = "/editor/spaces/" + space + "/stairs";
-        };
-
-        if (lines.length === 0) {
-            complete_redirect();
-        } else {
-            const first = lines.shift();
-            // save one stair first, so a changeset is created if there is not already one
-            save_stair(first).then(() => {
-                // then save the remaining stairs all at once, ending up in the changeset
-                Promise.all(lines.map(save_stair))
-                    .then(complete_redirect);
-            });
-        }
     }
 };
 
