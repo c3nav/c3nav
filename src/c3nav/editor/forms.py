@@ -417,12 +417,35 @@ def create_editor_form(editor_model):
     return EditorForm
 
 
+def create_editor_geometry_form(editor_model):
+    class EditorGeometryForm(ModelForm):
+        class Meta:
+            model = editor_model
+            fields = ["geometry"]
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.fields['geometry'].widget = HiddenInput()
+
+    EditorGeometryForm.__name__ = editor_model.__name__+'GeometryEditorForm'
+    return EditorGeometryForm
+
+
 editor_form_cache = {}
 def get_editor_form(model):
     form = editor_form_cache.get(model, None)
     if form is None:
         form = create_editor_form(model)
         editor_form_cache[model] = form
+    return form
+
+
+editor_geometry_form_cache = {}
+def get_editor_geometry_form(model):
+    form = editor_geometry_form_cache.get(model, None)
+    if form is None:
+        form = create_editor_geometry_form(model)
+        editor_geometry_form_cache[model] = form
     return form
 
 

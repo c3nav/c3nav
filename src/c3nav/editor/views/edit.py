@@ -10,6 +10,7 @@ from django.core.cache import cache
 from django.core.exceptions import FieldDoesNotExist, PermissionDenied
 from django.db import IntegrityError, models
 from django.db.models import Q
+from django.forms.formsets import formset_factory
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -19,10 +20,10 @@ from django.views.decorators.http import etag
 from shapely import LineString
 
 from c3nav.editor.forms import GraphEdgeSettingsForm, GraphEditorActionForm, get_editor_form, DoorGraphForm, \
-    SelectLevelForm, SelectSpaceForm, ConfirmDeleteForm
+    SelectLevelForm, SelectSpaceForm, ConfirmDeleteForm, get_editor_geometry_form
 from c3nav.editor.utils import DefaultEditUtils, LevelChildEditUtils, SpaceChildEditUtils
 from c3nav.editor.views.base import editor_etag_func, sidebar_view, accesses_mapdata
-from c3nav.mapdata.models import Level, Space, LocationGroupCategory, GraphNode, GraphEdge, Door
+from c3nav.mapdata.models import Level, Space, LocationGroupCategory, GraphNode, GraphEdge, Door, Stair
 from c3nav.mapdata.models.access import AccessPermission, AccessRestriction, AccessRestrictionGroup
 from c3nav.mapdata.utils.geometry import unwrap_geom
 from c3nav.mapdata.utils.user import can_access_editor
@@ -315,6 +316,11 @@ def edit(request, pk=None, model=None, level=None, space=None, on_top_of=None, e
                 edges[(to_node, from_node)] = None
         ctx["door"] = {"spaces": spaces}
 
+    if new and model == Stair:
+        ExtraGeometryFormset = formset_factory(get_editor_geometry_form(model), extra=1, max_num=30)
+    else:
+        ExtraGeometryFormset = None
+
     error = None
     delete = getattr(request, 'is_delete', None)
     if request.method == 'POST' or (not new and delete):
@@ -359,7 +365,11 @@ def edit(request, pk=None, model=None, level=None, space=None, on_top_of=None, e
             graph_form = DoorGraphForm(request=request, spaces=spaces, nodes=nodes, edges=edges, data=data)
             ctx["door"]["form"] = graph_form
 
-        if form.is_valid() and (graph_form is None or graph_form.is_valid()):
+        extra_geometry_formset = ExtraGeometryFormset(data) if ExtraGeometryFormset else None
+
+        if (form.is_valid()
+                and (graph_form is None or graph_form.is_valid())
+                and (extra_geometry_formset is None or extra_geometry_formset.is_valid())):
             # Update/create objects
             obj = form.save(commit=False)
 
@@ -387,6 +397,14 @@ def edit(request, pk=None, model=None, level=None, space=None, on_top_of=None, e
                     if graph_form is not None:
                         graph_form.save()
                     form.save_m2m()
+                    if extra_geometry_formset:
+                        for extra_geometry_form in extra_geometry_formset:
+                            if not extra_geometry_form.instance.geometry:
+                                continue
+                            obj.pk = None
+                            obj._state.adding = True
+                            obj.geometry = extra_geometry_form.instance.geometry
+                            obj.save()
                     messages.success(request, _('Object was successfully saved.'))
                     if new and request.POST.get('addanother') == '1':
                         return redirect(request.path)
@@ -401,8 +419,11 @@ def edit(request, pk=None, model=None, level=None, space=None, on_top_of=None, e
             graph_form = DoorGraphForm(request=request, spaces=spaces, nodes=nodes, edges=edges)
             ctx["door"]["form"] = graph_form
 
+        extra_geometry_formset = ExtraGeometryFormset() if ExtraGeometryFormset else None
+
     ctx.update({
         'form': form,
+        "extra_geometry_formset": extra_geometry_formset,
     })
 
     if not new and edit_utils.can_create:
