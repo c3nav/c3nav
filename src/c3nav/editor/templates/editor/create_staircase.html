@@ -3,9 +3,7 @@
 
 {% include 'editor/fragment_levels.html' %}
 
-<h3>
-    {% blocktrans %}Add staircase{% endblocktrans %}
-</h3>
+<h3>{% trans 'New staircase' %}</h3>
 {% bootstrap_messages %}
 
 <form space="{{ space }}" {% if nozoom %}data-nozoom {% endif %}data-onbeforeunload data-new="staircase" data-geomtype="polygon" {% if access_restriction_select %} data-access-restriction-select{% endif %}>
