@@ -440,7 +440,7 @@ def edit(request, pk=None, model=None, level=None, space=None, on_top_of=None, e
             "access_restriction_select": True,
         })
 
-    if request.path.endswith("staircase"):
+    if request.resolver_match.url_name == "editor.stairs.staircase":
         ctx["space"] = space_id
         return render(request, 'editor/create_staircase.html', ctx)
     else:
