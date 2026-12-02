@@ -497,7 +497,6 @@ editor = {
         // listener for form submits in the sidebar.
         e.preventDefault();
         if (editor._loading_geometry || $(this).is('.creation-lock') || $(this).is('.scan-lock')) return;
-        if (editor._staircase_layer) editor._staircase_submit();
         var data = $(this).serialize();
         var btn = $(this).data('btn');
         if (btn !== undefined && btn !== null) {
@@ -1359,7 +1358,7 @@ editor = {
             var options, mapitem_type = form.attr('data-new');
             var geometry_value = geometry_field.val();
             let staircase = !!$("#staircase-steps").length;
-            if (geometry_value === 'null') geometry_value = '';
+            if (geometry_value === 'null' || staircase) geometry_value = '';
             if (geometry_value) {
                 editor._creating_type = null;
                 if (editor._editing_layer !== null) {
@@ -1747,19 +1746,19 @@ editor = {
 
     _transform_point_for_staircase: function(p, p0, cos_a, sin_a) {
         return {
-            x: + (p.x - p0.x) * cos_a + (p.y - p0.y) * sin_a + p0.x,
-            y: - (p.x - p0.x) * sin_a + (p.y - p0.y) * cos_a + p0.y,
+            lat: Math.round((+ (p.lat - p0.lat) * cos_a + (p.lng - p0.lng) * sin_a + p0.lat) * 100) / 100,
+            lng: Math.round((- (p.lat - p0.lat) * sin_a + (p.lng - p0.lng) * cos_a + p0.lng) * 100) / 100,
         };
     },
 
     _transform_for_staircase: function(points, num_stairs) {
-        const base_length = Math.sqrt((points[1].x-points[0].x)**2 + (points[1].y-points[0].y)**2);
-        const cos_a = (points[1].x - points[0].x) / base_length;
-        const sin_a = (points[1].y - points[0].y) / base_length;
-        const p0 = { x: points[0].x, y: points[0].y };
+        const base_length = Math.sqrt((points[1].lat-points[0].lat)**2 + (points[1].lng-points[0].lng)**2);
+        const cos_a = (points[1].lat - points[0].lat) / base_length;
+        const sin_a = (points[1].lng - points[0].lng) / base_length;
+        const p0 = { lat: points[0].lat, lng: points[0].lng };
 
-        const xs = points.map(p => editor._transform_point_for_staircase(p, p0, cos_a, sin_a).x);
-        const ys = points.map(p => editor._transform_point_for_staircase(p, p0, cos_a, sin_a).y);
+        const xs = points.map(p => editor._transform_point_for_staircase(p, p0, cos_a, sin_a).lat);
+        const ys = points.map(p => editor._transform_point_for_staircase(p, p0, cos_a, sin_a).lng);
         const n = xs.length;
 
         let height;
@@ -1769,16 +1768,10 @@ editor = {
             height = Math.min(...ys) - ys[0];
         }
 
-        // If the user aligns the staircase creation polygon to an edge of a Space (supposedly the
-        // Space representing the stairwell), we need to ensure that the stairs' lines overflow a
-        // bit, otherwise they won't get picked up by the map rendering algorithm (which may see a
-        // stair that doesn't split the Space into two parts and gets confused).
-        // Hence the -X_OVERFLOW and +X_OVERFLOW; X_OVERFLOW = '2 units' seemed reasonable.
-        const X_OVERFLOW = 2;
-        let lines = [{p1: { x: xs[0]-X_OVERFLOW, y: ys[0] }, p2: { x: xs[1]+X_OVERFLOW, y: ys[1] }}];
+        let lines = [[{ lat: xs[0]-0.01, lng: ys[0] }, { lat: xs[1]+0.01, lng: ys[1] }]];
         for (let i = 1; i < num_stairs; ++i) {
             // intersect line y=y0+height/num_stairs*i with all transformed (xs,ys)
-            const y = ys[0] + height/num_stairs*i;
+            const y = ys[0] + (height-0.02)/(num_stairs-1)*i;
             const inters_xs = [];
             for (let j = 0; j < n; ++j) {
                 const y1 = ys[j];
@@ -1806,32 +1799,26 @@ editor = {
 
             const min_xs = Math.min(...inters_xs);
             const max_xs = Math.max(...inters_xs);
-            lines.push({p1: {x: min_xs-X_OVERFLOW, y: y}, p2: {x: max_xs+X_OVERFLOW, y: y}});
+            lines.push([{lat: min_xs-0.01, lng: y}, {lat: max_xs+0.01, lng: y}]);
         }
 
-        lines = lines.map(l => ({
-            p1: editor._transform_point_for_staircase(l.p1, p0, cos_a, -sin_a),
-            p2: editor._transform_point_for_staircase(l.p2, p0, cos_a, -sin_a),
-        }));
+
+        lines = lines.map(l => ([
+            editor._transform_point_for_staircase(l[0], p0, cos_a, -sin_a),
+            editor._transform_point_for_staircase(l[1], p0, cos_a, -sin_a),
+        ]));
 
         return lines;
     },
-
     _get_staircase_lines: function() {
         if (!editor._current_editing_shape || !editor._current_editing_shape._parts) {
             return [];
         }
-        const points = editor._current_editing_shape._parts[0] || [];
+        const points = (editor._current_editing_shape._parts[0] || []).map(xy => editor.map.layerPointToLatLng(xy));
         if (points.length < 3) {
             return [];
         }
-
-        let lines = editor._transform_for_staircase(points, editor._staircase_steps_count);
-        lines = lines.map(l => [
-            editor.map.layerPointToLatLng([l.p1.x, l.p1.y]),
-            editor.map.layerPointToLatLng([l.p2.x, l.p2.y]),
-        ]);
-        return lines;
+        return editor._transform_for_staircase(points, editor._staircase_steps_count);
     },
 
     _update_staircase_preview: function(e = null) {
@@ -1842,9 +1829,7 @@ editor = {
         lines.forEach(l => {
             L.polyline(l, {color: "red"}).addTo(editor._staircase_layer);
         });
-    },
 
-    _staircase_submit: function() {
         let encodedLines = editor._get_staircase_lines().map(l => JSON.stringify({
             type: "LineString",
             coordinates: [[l[0]["lng"], l[0]["lat"]], [l[1]["lng"], l[1]["lat"]]]
