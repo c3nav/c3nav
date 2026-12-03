@@ -1743,84 +1743,64 @@ editor = {
             editor._current_editing_shape = null;
         }
     },
-
-    _transform_point_for_staircase: function(p, p0, cos_a, sin_a) {
-        return {
-            lat: Math.round((+ (p.lat - p0.lat) * cos_a + (p.lng - p0.lng) * sin_a + p0.lat) * 100) / 100,
-            lng: Math.round((- (p.lat - p0.lat) * sin_a + (p.lng - p0.lng) * cos_a + p0.lng) * 100) / 100,
-        };
-    },
-
-    _transform_for_staircase: function(points, num_stairs) {
-        const base_length = Math.sqrt((points[1].lat-points[0].lat)**2 + (points[1].lng-points[0].lng)**2);
-        const cos_a = (points[1].lat - points[0].lat) / base_length;
-        const sin_a = (points[1].lng - points[0].lng) / base_length;
-        const p0 = { lat: points[0].lat, lng: points[0].lng };
-
-        const xs = points.map(p => editor._transform_point_for_staircase(p, p0, cos_a, sin_a).lat);
-        const ys = points.map(p => editor._transform_point_for_staircase(p, p0, cos_a, sin_a).lng);
-        const n = xs.length;
-
-        let height;
-        if (Math.abs(Math.max(...ys) - ys[0]) > Math.abs(Math.min(...ys) - ys[0])) {
-            height = Math.max(...ys) - ys[0];
-        } else {
-            height = Math.min(...ys) - ys[0];
-        }
-
-        let lines = [[{ lat: xs[0]-0.01, lng: ys[0] }, { lat: xs[1]+0.01, lng: ys[1] }]];
-        for (let i = 1; i < num_stairs; ++i) {
-            // intersect line y=y0+height/num_stairs*i with all transformed (xs,ys)
-            const y = ys[0] + (height-0.02)/(num_stairs-1)*i;
-            const inters_xs = [];
-            for (let j = 0; j < n; ++j) {
-                const y1 = ys[j];
-                const y2 = ys[(j+1)%n];
-                const x1 = xs[j];
-                const x2 = xs[(j+1)%n];
-                if ((y1 > y && y2 > y) || (y1 < y && y2 < y)) {
-                    continue;
-                }
-
-                if (Math.abs(x2 - x1) < 0.0001) {
-                    // vertical line, m would be infinity
-                    inters_xs.push(x1);
-                    continue;
-                }
-
-                const m = (y2 - y1) / (x2 - x1);
-                const q = y2 - m * x2;
-                inters_xs.push((y - q) / m);
+    _split_staircase_line: function(points, num) {
+        if (points.length === 1) return Array(num).fill(points[0]);
+        const lengths = points.slice(0, -1).map(
+            (point, i) => Math.sqrt((point.lat-points[i+1].lat)**2 + (point.lng-points[i+1].lng)**2)
+        );
+        const length = lengths.reduce((a, b) => a + b);
+        const segmentLength = length/(num-1);
+        const outPoints = [points[0]];
+        const pointsLeft = [...points];
+        let distanceSoFar = 0;
+        for (let i=1; i<num-1; i++) {
+            const targetLen = i*segmentLength;
+            while (lengths[0] < targetLen-distanceSoFar) {
+                distanceSoFar += lengths.shift();
+                pointsLeft.shift();
             }
-
-            if (inters_xs.length < 2) {
-                continue;
-            }
-
-            const min_xs = Math.min(...inters_xs);
-            const max_xs = Math.max(...inters_xs);
-            lines.push([{lat: min_xs-0.01, lng: y}, {lat: max_xs+0.01, lng: y}]);
+            const frac = (targetLen-distanceSoFar) / lengths[0];
+            outPoints.push({
+                lat: pointsLeft[0].lat + (pointsLeft[1].lat-pointsLeft[0].lat)*frac,
+                lng: pointsLeft[0].lng + (pointsLeft[1].lng-pointsLeft[0].lng)*frac,
+            })
         }
-
-
-        lines = lines.map(l => ([
-            editor._transform_point_for_staircase(l[0], p0, cos_a, -sin_a),
-            editor._transform_point_for_staircase(l[1], p0, cos_a, -sin_a),
-        ]));
-
-        return lines;
+        outPoints.push(points.at(-1));
+        return outPoints;
     },
     _get_staircase_lines: function() {
         if (!editor._current_editing_shape || !editor._current_editing_shape._parts) {
             return [];
         }
-        const points = (editor._current_editing_shape._parts[0] || []).map(xy => editor.map.layerPointToLatLng(xy));
+        const points = (editor._current_editing_shape._rings[0] || []).map(xy => editor.map.layerPointToLatLng(xy));
         if (points.length < 3) {
             return [];
         }
-        return editor._transform_for_staircase(points, editor._staircase_steps_count);
+        const pointsA = editor._split_staircase_line(
+            points.slice(0, Math.floor(points.length/2)),
+            editor._staircase_steps_count,
+        )
+        const pointsB = editor._split_staircase_line(
+            points.slice(Math.floor(points.length/2)).reverse(),
+            editor._staircase_steps_count,
+        )
+        return pointsA.map((pointA, i) => {
+            const pointB = pointsB[i];
+            const len = Math.sqrt((pointA.lat-pointB.lat)**2 + (pointA.lng-pointB.lng)**2);
+            const frac = 0.01 / len;
+            const off = {
+                lat: (pointB.lat - pointA.lat) * frac,
+                lng: (pointB.lng - pointA.lng) * frac,
+            };
+            return [
+                {lat: pointA.lat-off.lat, lng: pointA.lng-off.lng},
+                {lat: pointB.lat+off.lat, lng: pointB.lng+off.lng},
+            ].map(latlng => ({
+                lat: Math.round(latlng.lat * 100) / 100,
+                lng: Math.round(latlng.lng * 100) / 100,
+            }));
+        });
     },
-
     _update_staircase_preview: function(e = null) {
         if (editor._staircase_layer) {
             editor._staircase_layer.clearLayers();
