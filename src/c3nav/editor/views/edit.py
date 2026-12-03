@@ -139,7 +139,8 @@ def get_changeset_exceeded(request):
 @etag(editor_etag_func)
 @accesses_mapdata
 @sidebar_view
-def edit(request, pk=None, model=None, level=None, space=None, on_top_of=None, explicit_edit=False, clone=False):
+def edit(request, pk=None, model=None, level=None, space=None, on_top_of=None, explicit_edit=False,
+         plural=False, clone=False):
     if isinstance(model, str):
         model = apps.get_model(app_label="mapdata", model_name=model)
 
@@ -197,12 +198,14 @@ def edit(request, pk=None, model=None, level=None, space=None, on_top_of=None, e
         'pk': pk,
         'model_name': model.__name__.lower(),
         'model_title': model._meta.verbose_name,
+        'model_title_plural': model._meta.verbose_name_plural,
         'can_edit': can_edit_changeset,
         'brandnew': brandnew,
         'new': new,
         'clone': clone,
         'title': obj.title if obj else None,
         'geometry_url': geometry_url,
+        "plural": new and plural,
     }
 
     with suppress(FieldDoesNotExist):
@@ -316,7 +319,7 @@ def edit(request, pk=None, model=None, level=None, space=None, on_top_of=None, e
                 edges[(to_node, from_node)] = None
         ctx["door"] = {"spaces": spaces}
 
-    if new and model == Stair:
+    if new and plural:
         ExtraGeometryFormset = formset_factory(get_editor_geometry_form(model), extra=1, max_num=30)
     else:
         ExtraGeometryFormset = None

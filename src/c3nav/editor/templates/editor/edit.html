@@ -16,7 +16,11 @@
     {% if clone %}
         {% blocktrans %}Clone {{ model_title }}{% endblocktrans %}
     {% elif new %}
-        {% blocktrans %}New {{ model_title }}{% endblocktrans %}
+        {% if plural %}
+            {% blocktrans %}New {{ model_title_plural }}{% endblocktrans %}
+        {% else %}
+            {% blocktrans %}New {{ model_title }}{% endblocktrans %}
+        {% endif %}
     {% else %}
         {% blocktrans %}Edit {{ model_title }}{% endblocktrans %}
     {% endif %}
@@ -47,6 +51,12 @@
         </ul>
         {% bootstrap_form door.form %}
         <hr>
+    {% endif %}
+    {% if model_name == "stair" and plural %}
+        <div class="form-group">
+            <label for="staircase-steps">{% trans 'Number of steps:' %}</label>
+            <input type="number" id="staircase-steps" class="form-control" value="10">
+        </div>
     {% endif %}
     {% buttons %}
     <button class="invisiblesubmit" type="submit"></button>

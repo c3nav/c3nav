@@ -182,6 +182,7 @@ editor = {
 
         $('#sidebar').addClass('loading').find('.content').html('');
         editor._cancel_editing();
+        editor._destroy_staircase_editing();
     },
     _fill_level_control: function (level_control, level_list, geometryURLs) {
         var levels = level_list.find('a');
@@ -1356,7 +1357,8 @@ editor = {
             var form = geometry_field.closest('form');
             var options, mapitem_type = form.attr('data-new');
             var geometry_value = geometry_field.val();
-            if (geometry_value === 'null') geometry_value = '';
+            let staircase = !!$("#staircase-steps").length;
+            if (geometry_value === 'null' || staircase) geometry_value = '';
             if (geometry_value) {
                 editor._creating_type = null;
                 if (editor._editing_layer !== null) {
@@ -1365,7 +1367,7 @@ editor = {
                 } else if (mapitem_type) {
                     // creating a new geometry, already drawn but form was rejected
                     options = editor._get_mapitem_type_style(mapitem_type);
-                    if (mapitem_type === 'area') {
+                    if (mapitem_type === 'area' || staircase) {
                         options.fillOpacity = 0.5;
                     }
                 }
@@ -1380,7 +1382,7 @@ editor = {
             } else if (form.is('[data-new]')) {
                 // create new geometry
                 options = editor._get_mapitem_type_style(mapitem_type);
-                if (mapitem_type === 'area') {
+                if (mapitem_type === 'area' || staircase) {
                     options.fillOpacity = 0.5;
                 }
                 form.addClass('creation-lock');
@@ -1407,7 +1409,9 @@ editor = {
 
                 let selected_geomtype = geomtypes[0];
 
-                if (geomtypes.length > 1) {
+                if (staircase) {
+                    selected_geomtype = "polygon";
+                } else if (geomtypes.length > 1) {
                     const selector = $('<select id="geomtype-selector"></select>');
                     const geomtypeNames = {
                         polygon: 'Polygon',
@@ -1429,6 +1433,8 @@ editor = {
                 }
                 startGeomEditing(selected_geomtype);
             }
+
+            if (staircase) editor._setup_staircase_editing();
         }
     },
     _make_editing_layer: function(geojson) {
@@ -1710,6 +1716,111 @@ editor = {
             editor._wifi_scan_waits = true;
             mobileclient.scanNow();
         }
+    },
+
+    // Staircase editing functionality
+
+    _setup_staircase_editing: function() {
+        editor._staircase_steps_count = 10;
+        editor._staircase_layer = L.layerGroup().addTo(editor.map);
+        $('#staircase-steps').on('input', function() {
+            editor._staircase_steps_count = parseInt($(this).val()) || 10;
+            editor._update_staircase_preview();
+        });
+
+        editor.map.on('editable:editing', editor._update_staircase_preview);
+    },
+
+    _destroy_staircase_editing: function() {
+        if (editor._staircase_layer) {
+            editor.map.removeLayer(editor._staircase_layer);
+            editor._staircase_layer = null;
+        }
+        editor.map.off('editable:editing', editor._update_staircase_preview);
+        if (editor._current_editing_shape && editor._current_editing_shape.editor) {
+            editor._current_editing_shape.editor.cancelDrawing();
+            editor._current_editing_shape.remove();
+            editor._current_editing_shape = null;
+        }
+    },
+    _split_staircase_line: function(points, num) {
+        if (points.length === 1) return Array(num).fill(points[0]);
+        const lengths = points.slice(0, -1).map(
+            (point, i) => Math.sqrt((point.lat-points[i+1].lat)**2 + (point.lng-points[i+1].lng)**2)
+        );
+        const length = lengths.reduce((a, b) => a + b);
+        const segmentLength = length/(num-1);
+        const outPoints = [points[0]];
+        const pointsLeft = [...points];
+        let distanceSoFar = 0;
+        for (let i=1; i<num-1; i++) {
+            const targetLen = i*segmentLength;
+            while (lengths[0] < targetLen-distanceSoFar) {
+                distanceSoFar += lengths.shift();
+                pointsLeft.shift();
+            }
+            const frac = (targetLen-distanceSoFar) / lengths[0];
+            outPoints.push({
+                lat: pointsLeft[0].lat + (pointsLeft[1].lat-pointsLeft[0].lat)*frac,
+                lng: pointsLeft[0].lng + (pointsLeft[1].lng-pointsLeft[0].lng)*frac,
+            })
+        }
+        outPoints.push(points.at(-1));
+        return outPoints;
+    },
+    _get_staircase_lines: function() {
+        if (!editor._current_editing_shape || !editor._current_editing_shape._parts) {
+            return [];
+        }
+        const points = (editor._current_editing_shape._rings[0] || []).map(xy => editor.map.layerPointToLatLng(xy));
+        if (points.length < 3) {
+            return [];
+        }
+        const pointsA = editor._split_staircase_line(
+            points.slice(0, Math.floor(points.length/2)),
+            editor._staircase_steps_count,
+        )
+        const pointsB = editor._split_staircase_line(
+            points.slice(Math.floor(points.length/2)).reverse(),
+            editor._staircase_steps_count,
+        )
+        return pointsA.map((pointA, i) => {
+            const pointB = pointsB[i];
+            const len = Math.sqrt((pointA.lat-pointB.lat)**2 + (pointA.lng-pointB.lng)**2);
+            const frac = 0.01 / len;
+            const off = {
+                lat: (pointB.lat - pointA.lat) * frac,
+                lng: (pointB.lng - pointA.lng) * frac,
+            };
+            return [
+                {lat: pointA.lat-off.lat, lng: pointA.lng-off.lng},
+                {lat: pointB.lat+off.lat, lng: pointB.lng+off.lng},
+            ].map(latlng => ({
+                lat: Math.round(latlng.lat * 100) / 100,
+                lng: Math.round(latlng.lng * 100) / 100,
+            }));
+        });
+    },
+    _update_staircase_preview: function(e = null) {
+        if (editor._staircase_layer) {
+            editor._staircase_layer.clearLayers();
+        }
+        const lines = editor._get_staircase_lines();
+        lines.forEach(l => {
+            L.polyline(l, {color: "red"}).addTo(editor._staircase_layer);
+        });
+
+        let encodedLines = editor._get_staircase_lines().map(l => JSON.stringify({
+            type: "LineString",
+            coordinates: [[l[0]["lng"], l[0]["lat"]], [l[1]["lng"], l[1]["lat"]]]
+        }));
+        $("[name$=-geometry]").remove();
+        let input = $("#id_form-TOTAL_FORMS");
+        input.val(encodedLines.length-1);
+        $("#id_geometry").val(encodedLines[0]);
+        encodedLines.slice(1).forEach((encodedLine, i) => {
+            input.after($('<input type="hidden">').attr("name", `form-${i}-geometry`).val(encodedLine));
+        });
     }
 };
 

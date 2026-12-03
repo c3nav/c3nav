@@ -33,6 +33,11 @@
     <a class="btn btn-default btn-xs" accesskey="n" href="{{ create_url }}">
         <i class="glyphicon glyphicon-plus"></i> {% blocktrans %}New {{ model_title }}{% endblocktrans %}
     </a>
+    {% if model_name == "stair" %}
+        <a class="btn btn-default btn-xs" href="{% url "editor.stairs.staircase" space=space.pk %}">
+            <i class="glyphicon glyphicon-plus"></i> {% trans 'Create staircase' %}
+        </a>
+    {% endif %}
 {% endif %}
 
 {% if explicit_edit %}
