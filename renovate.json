@@ -3,13 +3,15 @@
   "extends": [
     "config:recommended",
     "default:automergeDigest",
-    "default:automergeBranchPush",
+    ":automergeBranch",
     "docker:enableMajor",
     "docker:pinDigests",
     "group:monorepos"
   ],
   "rebaseWhen": "auto",
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "labels": [
     "dependency"
   ],
@@ -19,31 +21,28 @@
     "pip_requirements",
     "dockerfile",
     "gitlabci",
-    "regex"
+    "custom.regex"
   ],
   "pip_requirements": {
-    "fileMatch": [
-      "(^|/)[\\w-]*requirements(-\\w+)?\\.(txt|pip)$",
-      "^src/requirements/\\w+\\.(txt|pip)$"
+    "managerFilePatterns": [
+      "/(^|/)[\\w-]*requirements(-\\w+)?\\.(txt|pip)$/",
+      "/^src/requirements/\\w+\\.(txt|pip)$/"
     ]
   },
-  "regexManagers": [
+  "customManagers": [
     {
-      "fileMatch": ["(^|/)[\\w-.]*[Dd]ockerfile$"],
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)[\\w-.]*[Dd]ockerfile$/"],
       "matchStringsStrategy": "any",
-      "matchStrings": [
-        "ARG BUILD_FROM=(?<depName>.*?):(?<currentValue>.*?)\\s+",
-        "ARG BASE_IMAGE_NAME=(?<depName>.*?):(?<currentValue>.*?)\\s+(ARG )?BASE_IMAGE_DIGEST=(?<currentDigest>.*?)\\s"
-      ],
+      "matchStrings": ["ARG BUILD_FROM=(?<depName>.*?):(?<currentValue>.*?)\\s+", "ARG BASE_IMAGE_NAME=(?<depName>.*?):(?<currentValue>.*?)\\s+(ARG )?BASE_IMAGE_DIGEST=(?<currentDigest>.*?)\\s"],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
     },
     {
-      "fileMatch": ["(^|/)[\\w-.]*[Dd]ockerfile$"],
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)[\\w-.]*[Dd]ockerfile$/"],
       "matchStringsStrategy": "any",
-      "matchStrings": [
-        "(#\\s*renovate:\\s*srcname=(?<srcname>.*?)( datasource=(?<datasource>.*?))?( versioning=(?<versioning>.*?))?)?\\s+(?<package>[a-z0-9][a-z0-9-.]+)=(?<currentValue>[a-z0-9-:_+~.]+)\\s+"
-      ],
+      "matchStrings": ["(#\\s*renovate:\\s*srcname=(?<srcname>.*?)( datasource=(?<datasource>.*?))?( versioning=(?<versioning>.*?))?)?\\s+(?<package>[a-z0-9][a-z0-9-.]+)=(?<currentValue>[a-z0-9-:_+~.]+)\\s+"],
       "datasourceTemplate": "repology",
       "depNameTemplate": "{{#if datasource}}{{{datasource}}}{{else}}ubuntu_26_04{{/if}}/{{#if srcname}}{{{srcname}}}{{else}}{{{package}}}{{/if}}",
       "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}deb{{/if}}"
@@ -51,20 +50,24 @@
   ],
   "packageRules": [
     {
-      "matchPackagePatterns": ["ubuntu_\\d\\d_\\d\\d/build-essential"],
-      "matchManagers": ["regex"],
-      "enabled": false
+      "matchManagers": ["custom.regex"],
+      "enabled": false,
+      "matchPackageNames": [
+        "/ubuntu_\\d\\d_\\d\\d/build-essential/"
+      ]
     },
     {
-      "matchPackagePatterns": ["ubuntu_\\d\\d_\\d\\d/.*"],
-      "matchManagers": ["regex"],
+      "matchManagers": ["custom.regex"],
       "matchUpdateTypes": ["minor", "patch"],
       "automerge": true,
-      "automergeType": "branch"
+      "automergeType": "branch",
+      "matchPackageNames": [
+        "/ubuntu_\\d\\d_\\d\\d/.*/"
+      ]
     },
     {
       "groupName": "docker core image",
-      "matchPaths": [
+      "matchFileNames": [
         "docker/Dockerfile"
       ],
       "automerge": true,
@@ -72,7 +75,7 @@
     },
     {
       "groupName": "docker tileserver image",
-      "matchPaths": [
+      "matchFileNames": [
         "docker/tileserver.dockerfile"
       ],
       "automerge": true,
@@ -80,19 +83,19 @@
     },
     {
       "groupName": "python development dependencies",
-      "matchPaths": [
+      "matchFileNames": [
         "src/requirements/dev.txt"
       ]
     },
     {
       "groupName": "python ASGI server dependencies",
-      "matchPaths": [
+      "matchFileNames": [
         "src/requirements/server-asgi.txt"
       ]
     },
     {
       "groupName": "python tile-server dependencies",
-      "matchPaths": [
+      "matchFileNames": [
         "src/requirements-tileserver.txt"
       ]
     }
