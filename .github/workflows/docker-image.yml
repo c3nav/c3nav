@@ -37,7 +37,7 @@ jobs:
         # full length sha
         # also used as version if there is nothing with a higher priority
         # see https://github.com/docker/metadata-action#priority-attribute
-        type=sha,format=long,priority=900
+        type=sha,format=long,priority=900,prefix=
         # set edge tag on default branch commits
         type=edge
       set-meta-labels: true
@@ -48,7 +48,7 @@ jobs:
     secrets:
       registry-auths: |
         - registry: ghcr.io
-          username: ${{ github.repository_owner }}
+          username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
   build_tileserver:
@@ -76,7 +76,7 @@ jobs:
         # full length sha
         # also used as version if there is nothing with a higher priority
         # see https://github.com/docker/metadata-action#priority-attribute
-        type=sha,format=long,priority=900
+        type=sha,format=long,priority=900,prefix=
         # set edge tag on default branch commits
         type=edge
       set-meta-labels: true
@@ -87,5 +87,5 @@ jobs:
     secrets:
       registry-auths: |
         - registry: ghcr.io
-          username: ${{ github.repository_owner }}
+          username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
