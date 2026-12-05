@@ -203,6 +203,7 @@ INITIAL_BOUNDS = config.get('c3nav', 'initial_bounds', fallback='').split(' ')
 
 GRID_ROWS = config.get('c3nav', 'grid_rows', fallback=None)
 GRID_COLS = config.get('c3nav', 'grid_cols', fallback=None)
+GRID_SWAP_AXES = config.getboolean('c3nav', 'grid_swap_axes', fallback=False)
 
 MAIN_PREVIEW_SLUG = config.get('c3nav', 'main_preview_slug', fallback='level-0')
 

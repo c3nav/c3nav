@@ -64,7 +64,10 @@ class Grid(AbstractGrid):
         if self.invert_y:
             y = len(self.rows) - y
 
-        return '%s%d' % (string.ascii_uppercase[x-1], y)
+        if settings.GRID_SWAP_AXES:
+            return '%s%d' % (string.ascii_uppercase[x - 1], y)
+        else:
+            return '%d%s' % (x, string.ascii_uppercase[y - 1])
 
     def get_squares_for_bounds(self, bounds):
         minx, miny, maxx, maxy = bounds
