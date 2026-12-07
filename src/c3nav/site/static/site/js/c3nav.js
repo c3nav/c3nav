@@ -3589,9 +3589,22 @@ L.SquareGridLayer = L.Layer.extend({
         this.cols = [];
         this.rows = [];
 
+        // Todo: Check the invert logic because it feels off. Copied 1:1 as it was before the swap axis feature
+        function numeric_label_for_axis(axis, inverted, index) {
+            return inverted ? axis.length - index : index;
+        }
+
+        function alphabetic_label_for_axis(axis, inverted, index) {
+            return String.fromCharCode(65 + (inverted ? (axis.length - index - 2) : index));
+        }
+
+        const x_label = this.config.swap_axis ? numeric_label_for_axis : alphabetic_label_for_axis
+        const y_label = this.config.swap_axis ? alphabetic_label_for_axis : numeric_label_for_axis
+
+
         for (let i = 0; i < this.config.cols.length; i++) {
             const elem = L.DomUtil.create('div', 'c3nav-grid-column');
-            const label = String.fromCharCode(65 + (this.config.invert_x ? (this.config.cols.length - i - 2) : i));
+            const label = x_label(this.config.cols, this.config.invert_x, i)
             if (i < this.config.cols.length - 1) {
                 elem.innerHTML = '<span>' + label + '</span><span>' + label + '</span>';
             }
@@ -3600,7 +3613,7 @@ L.SquareGridLayer = L.Layer.extend({
         }
         for (let i = 0; i < this.config.rows.length; i++) {
             const elem = L.DomUtil.create('div', 'c3nav-grid-row');
-            const label = (this.config.invert_y ? (this.config.rows.length - i) : i);
+            const label = y_label(this.config.rows, this.config.invert_y, i)
             if (i > 0) {
                 elem.innerHTML = '<span>' + label + '</span><span>' + label + '</span>';
             }

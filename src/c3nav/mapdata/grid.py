@@ -25,6 +25,7 @@ class GridSchema(Schema):
     cols: Sequence[float]
     invert_x: bool
     invert_y: bool
+    swap_axes: bool
 
 
 class Grid(AbstractGrid):
@@ -50,6 +51,8 @@ class Grid(AbstractGrid):
         else:
             raise ValueError('column coordinates are not ordered')
 
+        self.swap_axes = settings.GRID_SWAP_AXES
+
     def get_square_for_point(self, x, y):
         x = bisect.bisect(self.cols, x)
         if x <= 0 or x >= len(self.cols):
@@ -64,7 +67,7 @@ class Grid(AbstractGrid):
         if self.invert_y:
             y = len(self.rows) - y
 
-        if settings.GRID_SWAP_AXES:
+        if self.GRID_SWAP_AXES:
             return '%d%s' % (x, string.ascii_uppercase[y - 1])
         else:
             return '%s%d' % (string.ascii_uppercase[x - 1], y)
