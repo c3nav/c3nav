@@ -23,9 +23,9 @@ RUN --mount=type=cache,target=/var/cache/apt,id=apt_$TARGETARCH --mount=type=tmp
     # renovate: srcname=python-pip
     python3-pip=25.1.1+dfsg-1ubuntu2 \
     # renovate: srcname=postgresql-18
-    libpq5=18.6-0ubuntu0.26.04.1 \
+    libpq5=18.7-0ubuntu0.26.04.1 \
     # renovate: srcname=postgresql-18
-    postgresql-client-18=18.6-0ubuntu0.26.04.1 \
+    postgresql-client-18=18.7-0ubuntu0.26.04.1 \
     curl=8.18.0-1ubuntu2.8 \
     # renovate: srcname=pcre2
     libpcre2-posix3=10.46-1ubuntu0.1 \
@@ -60,7 +60,7 @@ RUN --mount=type=cache,target=/var/cache/apt,id=apt_$TARGETARCH --mount=type=tmp
     # renovate: srcname=pcre2
     libpcre2-dev=10.46-1ubuntu0.1 \
     # renovate: srcname=postgresql-18
-    libpq-dev=18.6-0ubuntu0.26.04.1 \
+    libpq-dev=18.7-0ubuntu0.26.04.1 \
     # renovate: srcname=cairo
     libcairo2-dev=1.18.4-3 \
     libgirepository1.0-dev=1.86.0-6build1 \
