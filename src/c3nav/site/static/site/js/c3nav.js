@@ -3598,8 +3598,8 @@ L.SquareGridLayer = L.Layer.extend({
             return String.fromCharCode(65 + (inverted ? (axis.length - index - 2) : index));
         }
 
-        const x_label = this.config.swap_axis ? numeric_label_for_axis : alphabetic_label_for_axis
-        const y_label = this.config.swap_axis ? alphabetic_label_for_axis : numeric_label_for_axis
+        const x_label = this.config.swap_axes ? numeric_label_for_axis : alphabetic_label_for_axis
+        const y_label = this.config.swap_axes ? alphabetic_label_for_axis : numeric_label_for_axis
 
 
         for (let i = 0; i < this.config.cols.length; i++) {
