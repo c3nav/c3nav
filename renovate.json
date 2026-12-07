@@ -88,6 +88,43 @@
       ]
     },
     {
+      "groupName": "python metrics dependencies",
+      "matchFileNames": [
+        "src/requirements/metrics.txt"
+      ]
+    },
+    {
+      "groupName": "python postgres dependencies",
+      "matchFileNames": [
+        "src/requirements/postgres.txt"
+      ]
+    },
+    {
+      "groupName": "python production dependencies",
+      "matchFileNames": [
+        "src/requirements/production.txt"
+      ]
+    },
+    {
+      "groupName": "python redis dependencies",
+      "matchFileNames": [
+        "src/requirements/redis.txt"
+      ]
+    },
+    {
+      "groupName": "python rsvg dependencies",
+      "matchFileNames": [
+        "src/requirements/rsvg.txt",
+        "src/requirements/rsvg-pygobject.txt"
+      ]
+    },
+    {
+      "groupName": "python sso dependencies",
+      "matchFileNames": [
+        "src/requirements/sso.txt"
+      ]
+    },
+    {
       "groupName": "python ASGI server dependencies",
       "matchFileNames": [
         "src/requirements/server-asgi.txt"
