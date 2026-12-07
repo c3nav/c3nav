@@ -67,7 +67,7 @@ class Grid(AbstractGrid):
         if self.invert_y:
             y = len(self.rows) - y
 
-        if self.GRID_SWAP_AXES:
+        if self.swap_axes:
             return '%d%s' % (x, string.ascii_uppercase[y - 1])
         else:
             return '%s%d' % (string.ascii_uppercase[x - 1], y)
