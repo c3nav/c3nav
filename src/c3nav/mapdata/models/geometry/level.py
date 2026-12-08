@@ -17,7 +17,7 @@ from django.utils.translation import gettext_lazy as _
 from django_pydantic_field import SchemaField
 from pydantic import Field as APIField
 from scipy.interpolate._rbfinterp import RBFInterpolator
-from shapely import prepared
+from shapely import prepared, make_valid
 from shapely.affinity import scale
 from shapely.geometry import JOIN_STYLE, LineString, MultiPolygon
 from shapely.geometry.polygon import orient
@@ -699,7 +699,9 @@ class AltitudeArea(LevelGeometryMixin, models.Model):
                 continue
 
             # need to do this to ensure it's identical
-            simplified = field.to_python(field.get_final_value(new_area.geometry, as_json=True))
+            # todo: use make_valid in more places
+            simplified = make_valid(field.to_python(field.get_final_value(new_area.geometry, as_json=True)),
+                                    method="linework", keep_collapsed=False)
             if not simplified.equals_exact(unwrap_geom(candidate.geometry), 0.00001):
                 num_modified += 1
 
