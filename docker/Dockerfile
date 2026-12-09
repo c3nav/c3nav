@@ -43,7 +43,7 @@ RUN --mount=type=cache,target=/var/cache/apt,id=apt_$TARGETARCH --mount=type=tmp
     tzdata=2026f-0ubuntu0.26.04.1 \
     ca-certificates=20260223 \
     # renovate: srcname=libzstd
-    zstd=1.5.7+dfsg-3 \
+    zstd=1.5.7+dfsg-3ubuntu0.1 \
     # renovate: srcname=spatialindex
     libspatialindex-dev=2.1.0-1build1 \
     # renovate: srcname=libxcrypt
