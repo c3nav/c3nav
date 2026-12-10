@@ -1,26 +1,26 @@
 Django==6.0
 django-bootstrap3==26.3
-django-compressor==4.6.0
+django-compressor==4.7.0
 django-cors-headers==4.9.0
 csscompressor==0.9.5
-django-ninja==1.5.1
+django-ninja==1.8.0
 pydantic-extra-types==2.11.1
-types-shapely==2.1.0.20250917
+types-shapely==2.2.0.20261204
 django-pydantic-field==0.6.1
 django-filter==25.2
 django-environ==0.14.0
-shapely==2.1.2
-pybind11==3.0.1
+shapely==2.2.0
+pybind11==3.1.0
 MeshPy==2025.1.1
-rtree==0.9.1  # this should be optional
-celery==5.6.0
+rtree==0.9.7  # this should be optional
+celery==5.7.0
 requests==2.34.2
 Pillow==13.0.0
 qrcode==8.2
-matplotlib==3.10.8
-scipy==1.16.3
+matplotlib==3.11.2
+scipy==1.18.1
 django_libsass==0.9
 channels==4.3.2
 daphne==4.2.3
-pyzstd==0.20.0
-pyproj==3.7.2
+pyzstd==0.20.1
+pyproj==3.8.0
