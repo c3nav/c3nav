@@ -226,7 +226,7 @@ class MeshConsumer(AsyncWebsocketConsumer):
             msg, data = self.mesh_msg_format.decode(bytes_data)
             msg: MeshMessage
         except Exception:
-            print("Unable to decode: msg_type=", hex(bytes_data[12]))
+            print("Unable to decode: msg_type=", hex(bytes_data[12]) if len(bytes_data) > 12 else "short frame")
             print(bytes_data)
             traceback.print_exc()
             return
