@@ -69,6 +69,7 @@ class PointPlacementHelper:
         lower_levels = self.lower_levels_for_level[new_space.level_id]
         for lower_level in reversed(lower_levels):
             # let's go through the lower levels
+            # todo: this should be cached, wtf?!
             if not unary_union([unwrap_geom(h.geometry) for h in new_space.holes.all()]).intersects(point):
                 # current selected spacae is fine, that's it
                 break
