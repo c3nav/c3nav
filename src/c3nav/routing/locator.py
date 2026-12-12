@@ -1,15 +1,15 @@
 from __future__ import annotations
+
 import bisect
-import math
 import operator
 import pickle
+import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from enum import StrEnum
 from functools import cached_property, reduce
 from itertools import chain, combinations
 from operator import itemgetter
-from typing import Annotated, NamedTuple, Union, Iterable, cast, Literal
+from typing import Annotated, NamedTuple, Union, Iterable, cast, Literal, overload
 from typing import Optional, Self, Sequence, TypeAlias
 from uuid import UUID
 
@@ -17,19 +17,19 @@ import matplotlib.pyplot as plt
 import numpy as np
 from annotated_types import Lt
 from django.conf import settings
+from numpy.typing import NDArray
 from pydantic.types import NonNegativeInt
 from pydantic_extra_types.mac_address import MacAddress
-from shapely import Point, LineString, prepared, Polygon, MultiPolygon, MultiPoint, simplify
+from shapely import Point, prepared, Polygon, MultiPolygon, MultiPoint
+from shapely import voronoi_polygons
 from shapely.geometry import box
 from shapely.ops import nearest_points, unary_union
 from shapely.plotting import plot_polygon
-from shapely.affinity import scale
-from shapely import voronoi_polygons
 
 from c3nav.mapdata.models import MapUpdate, Space, Level
 from c3nav.mapdata.models.geometry.space import AutoBeaconMeasurement, BeaconMeasurement, RangingBeacon
 from c3nav.mapdata.utils.cache.stats import increment_cache_key
-from c3nav.mapdata.utils.geometry import unwrap_geom, assert_multipolygon, assert_multilinestring, get_line_of_sight, \
+from c3nav.mapdata.utils.geometry import unwrap_geom, assert_multipolygon, get_line_of_sight, \
     good_representative_point
 from c3nav.mapdata.utils.index import Index
 from c3nav.mapdata.utils.locations import CustomLocation
@@ -38,26 +38,39 @@ from c3nav.mesh.utils import get_nodes_and_ranging_beacons
 from c3nav.routing.router import Router, RouterSpace
 from c3nav.routing.schemas import LocateWifiPeerSchema, BeaconMeasurementDataSchema, LocateIBeaconPeerSchema, \
     RangePeerSchema
+from c3nav.routing.utils.z_convex_volume import ZConvexVolume
 
 try:
-    from asgiref.local import Local as LocalContext
+    from asgiref.local import Locala as LocalContext
 except ImportError:
     from threading import local as LocalContext
 
 
-class PeerType(StrEnum):
-    WIFI = "wifi"
-    DECT = "dect"
-    IBEACON = "ibeacon"
+class WifiBSSIDIdentifier(NamedTuple):
+    bssid: MacAddress
 
 
-class TypedIdentifier(NamedTuple):
-    peer_type: PeerType
-    identifier: Union[
-        MacAddress,
-        str,
-        tuple[UUID, Annotated[NonNegativeInt, Lt(2 ** 16)], Annotated[NonNegativeInt, Lt(2 ** 16)]]
-    ]
+class WifiAPNameIdentifier(NamedTuple):
+    ap_name: str
+
+
+class IBeaconIdentifier(NamedTuple):
+    uuid: UUID
+    major: Annotated[NonNegativeInt, Lt(2 ** 16)]
+    minor: Annotated[NonNegativeInt, Lt(2 ** 16)]
+
+
+@dataclass
+class WifiBSSIDData:
+    frequencies: list[int] = field(default_factory=list)    # todo: this should be real time, not in here
+    supports80211mc: bool = False
+
+
+PeerIdentifier = Union[
+    WifiBSSIDIdentifier,
+    WifiAPNameIdentifier,
+    IBeaconIdentifier,
+]
 
 
 @dataclass
@@ -110,8 +123,10 @@ class RangeLocateKnobs:
 
 @dataclass
 class LocatorPeer:
-    identifier: TypedIdentifier
-    frequencies: list[int] = field(default_factory=list)
+    wifi_bssids: dict[MacAddress, WifiBSSIDData] = field(default_factory=dict)
+    ap_name: str | None = None
+    ibeacon: IBeaconIdentifier | None = None
+
     xyz: Optional[tuple[int, int, int]] = None
     space_id: Optional[int] = None
     supports80211mc: bool = False
@@ -121,11 +136,15 @@ class LocatorPeer:
     extended_line_of_sight_area: LineOfSightArea = None
 
     @cached_property
-    def suggestion(self) -> RangePeerSchema:
-        return RangePeerSchema(
-            bssid=self.identifier.identifier,
-            frequencies=self.frequencies,
-        )
+    def suggestion(self) -> RangePeerSchema | None:
+        for bssid, data in self.wifi_bssids.items():
+            if data.supports80211mc:
+                return RangePeerSchema(
+                    # todo: improve suggestions
+                    bssid=bssid,
+                    frequencies=data.frequencies,
+                )
+        return None
 
 
 @dataclass
@@ -159,12 +178,14 @@ class LocatorPoint:
     values: ScanData
 
 
-class RawRangeLocatorResult(NamedTuple):
+@dataclass
+class RawRangeLocatorResult():
     np_ranges: np.typing.NDArray
     dimensions: Literal[2, 3]
     xyz: tuple[int, int, int]
     precision: float
     space: RouterSpace | None = None
+    volume: ZConvexVolume | None = None
 
 
 class LocatorResult(NamedTuple):
@@ -206,7 +227,7 @@ class LineOfSightArea:
         return prepared.prep(self.geometry)
 
     @cached_property
-    def start_points(self):
+    def base_points(self):
         return tuple(good_representative_point(polygon) for polygon in assert_multipolygon(self.geometry))
 
     def __getstate__(self):
@@ -218,8 +239,8 @@ class LineOfSightArea:
 @dataclass
 class Locator:
     peers: list[LocatorPeer] = field(default_factory=list)
-    peer_lookup: dict[TypedIdentifier, int] = field(default_factory=dict)
-    xyz: np.array = field(default_factory=(lambda: np.empty((0,))))
+    peer_lookup: dict[PeerIdentifier, int] = field(default_factory=dict)
+    xyz: NDArray = field(default_factory=(lambda: np.empty((0,))))
     spaces: dict[int, "LocatorSpace"] = field(default_factory=dict)
     placement_helper: Optional[PointPlacementHelper] = None
     peers_with_80211mc: frozenset[int] = field(default_factory=frozenset)
@@ -227,9 +248,12 @@ class Locator:
     real_spaces_by_level: dict[int, list[RealSpace]] = field(default_factory=dict)
     space_to_real_space: dict[int, tuple[tuple[int, int], ...]] = field(default_factory=dict)
 
+    space_ids: tuple[int, ...] = field(default=())
+    peer_space_distances: NDArray = field(default_factory=(lambda: np.empty((0,0,0))))
+
     @cached_property
     def initial_suggested_peers(self) -> list[RangePeerSchema]:
-        return [self.peers[peer_id].suggestion for peer_id in self.initial_80211mc_peers]
+        return list(filter(None, (self.peers[peer_id].suggestion for peer_id in self.initial_80211mc_peers)))
 
     @classmethod
     def rebuild(cls, update, router):
@@ -332,13 +356,14 @@ class Locator:
             xyz = self.get_beacon_xyz(beacon, router)
 
             beacon_peer_ids = []
-            for identifier in self.get_beacon_identifiers(beacon):
-                peer_id = self.get_peer_id(identifier, create=True)
-                beacon_peer_ids.append(peer_id)
-                self.peers[peer_id].xyz = xyz
-                if identifier.identifier in ranging_bssids:
-                    self.peers[peer_id].supports80211mc = True
-                self.peers[peer_id].space_id = beacon.space_id
+            peer_id = self.get_peer_id(*self.get_beacon_identifiers(beacon), create=True)
+            beacon_peer_ids.append(peer_id)
+            peer = self.peers[peer_id]
+            peer.xyz = xyz
+            for bssid, data in peer.wifi_bssids.items():
+                if bssid in ranging_bssids:
+                    data.supports80211mc = True
+            self.peers[peer_id].space_id = beacon.space_id
             beacon_to_peer_ids[beacon.pk] = tuple(beacon_peer_ids)
         self.xyz = np.array(tuple(peer.xyz for peer in self.peers))
 
@@ -443,9 +468,11 @@ class Locator:
         # write down frequencies based on latest data
         for m in measurements:
             for value in chain.from_iterable(reversed(m.data.wifi)):
-                peer_id = self.peer_lookup.get(TypedIdentifier(PeerType.WIFI, value.bssid), None)
-                if peer_id is not None and value.frequency not in self.peers[peer_id].frequencies:
-                    self.peers[peer_id].frequencies.append(value.frequency)
+                peer_id = self.peer_lookup.get(WifiBSSIDIdentifier(bssid=value.bssid), None)
+                if peer_id is not None :
+                    bssid_data = self.peers[peer_id].wifi_bssids.get(value.bssid)
+                    if bssid_data and value.frequency not in bssid_data.frequencies:
+                        bssid_data.frequencies.append(value.frequency)
 
         # count seen with
         range_peer_counter = Counter()
@@ -504,6 +531,23 @@ class Locator:
             if new_space.points:
                 self.spaces[space.pk] = new_space
 
+        self.space_ids = tuple(router.spaces)
+
+        print("make beacon/space distances")
+        distances = np.array(tuple(tuple(
+            (
+                0 if space_id == peer_space_id else (space.closest_distance(peer_point) or np.inf),
+                space.furthest_distance(peer_point) or np.inf
+            )
+            for space_id, space in ((space_id, router.spaces[space_id]) for space_id in self.space_ids)
+        ) for peer_space_id, peer_point in (
+            (peer.space_id, Point(peer.xyz)) for peer in self.peers[:len(self.xyz)]
+        ))) / 100
+        print("distances", distances, np.max(distances))
+        distances[:, :, 1] += 1
+        distances[distances>255] = 255
+        self.peer_space_distances = distances.astype(np.uint8)
+
         self.placement_helper = PointPlacementHelper()
 
     @staticmethod
@@ -516,34 +560,68 @@ class Locator:
         )
 
     @staticmethod
-    def get_beacon_identifiers(beacon: RangingBeacon) -> list[TypedIdentifier]:
+    def get_beacon_identifiers(beacon: RangingBeacon) -> list[PeerIdentifier]:
         identifiers = []
         for bssid in beacon.addresses:
-            identifiers.append(TypedIdentifier(PeerType.WIFI, bssid.lower()))
+            identifiers.append(WifiBSSIDIdentifier(bssid=bssid.lower()))
         if beacon.ap_name:
-            identifiers.append(TypedIdentifier(PeerType.WIFI, beacon.ap_name))
+            identifiers.append(WifiAPNameIdentifier(ap_name=beacon.ap_name))
         if beacon.ibeacon_uuid and beacon.ibeacon_major is not None and beacon.ibeacon_minor is not None:
             identifiers.append(
-                TypedIdentifier(PeerType.IBEACON, (beacon.ibeacon_uuid, beacon.ibeacon_major, beacon.ibeacon_minor))
+                IBeaconIdentifier(uuid=beacon.ibeacon_uuid, major=beacon.ibeacon_major, minor=beacon.ibeacon_minor)
             )
         return identifiers
 
     @staticmethod
-    def get_scan_value_identifiers(scan_value: LocateWifiPeerSchema) -> Iterable[TypedIdentifier]:
+    def get_scan_value_identifiers(scan_value: LocateWifiPeerSchema) -> Iterable[PeerIdentifier]:
         if settings.WIFI_SSIDS and scan_value.ssid not in settings.WIFI_SSIDS:
             return ()
         return (
-           TypedIdentifier(PeerType.WIFI, scan_value.bssid.lower()),
-           TypedIdentifier(PeerType.WIFI, scan_value.ap_name),
+            WifiBSSIDIdentifier(bssid=scan_value.bssid.lower()),
+            *((WifiAPNameIdentifier(ap_name=scan_value.ap_name),) if scan_value.ap_name else ()),
         )
 
-    def get_peer_id(self, identifier: TypedIdentifier, create=False) -> Optional[int]:
-        peer_id = self.peer_lookup.get(identifier, None)
-        if peer_id is None and create:
-            peer = LocatorPeer(identifier=identifier)
-            peer_id = len(self.peers)
-            self.peer_lookup[identifier] = peer_id
-            self.peers.append(peer)
+    @overload
+    def get_peer_id(self, *identifiers: PeerIdentifier, create: Literal[True]) -> int:
+        pass
+
+    @overload
+    def get_peer_id(self, *identifiers: PeerIdentifier) -> Optional[int]:
+        pass
+
+    def get_peer_id(self, *identifiers: PeerIdentifier, create=False):
+        peer = None
+        peer_id = None
+
+        for identifier in identifiers:
+            peer_id = self.peer_lookup.get(identifier, None)
+            if peer_id is not None:
+                peer = self.peers[peer_id]
+                break
+        else:
+            if not create:
+                return None
+
+        if create:
+            if peer_id is None:
+                peer = LocatorPeer()
+                peer_id = len(self.peers)
+                self.peers.append(peer)
+            for identifier in identifiers:
+                if isinstance(identifier, WifiBSSIDIdentifier):
+                    peer.wifi_bssids.setdefault(identifier, WifiBSSIDData())
+                elif isinstance(identifier, WifiAPNameIdentifier):
+                    if peer.ap_name and peer.ap_name != identifier.ap_name:
+                        raise ValueError
+                    peer.ap_name = identifier.ap_name
+                elif isinstance(identifier, IBeaconIdentifier):
+                    if peer.ibeacon and peer.ibeacon != identifier:
+                        raise ValueError
+                    peer.ibeacon = peer.ibeacon
+                else:
+                    raise ValueError(f"Unknown beacon identifier: {identifier!r}")
+                self.peer_lookup[identifier] = peer_id
+
         return peer_id
 
     def convert_wifi_scan(self, scan_data: list[LocateWifiPeerSchema], create_peers=False) -> ScanData:
@@ -553,16 +631,23 @@ class Locator:
                 self.get_peer_id(identifier) for identifier in self.get_scan_value_identifiers(scan_value)
             } - {None, ""}
             for peer_id in peer_ids:
-                result[peer_id] = ScanDataValue(rssi=scan_value.rssi,
-                                                distance=scan_value.distance,
-                                                distance_sd=scan_value.distance_sd)
+                found = result.get(peer_id)
+                if not found:
+                    result[peer_id] = ScanDataValue(rssi=scan_value.rssi,
+                                                    distance=scan_value.distance,
+                                                    distance_sd=scan_value.distance_sd)
+                else:
+                    found.rssi = max(found.rssi, scan_value.rssi)
+                    if scan_value.distance and (not found.distance or found.distance > scan_value.distance):
+                        found.distance = scan_value.distance
+                        found.distance_sd = scan_value.distance_sd
         return result
 
     def convert_ibeacon_scan(self, scan_data: list[LocateIBeaconPeerSchema], create_peers=False) -> ScanData:
         result = {}
         for scan_value in scan_data:
             peer_id = self.get_peer_id(
-                TypedIdentifier(PeerType.IBEACON, (scan_value.uuid, scan_value.major, scan_value.minor)),
+                IBeaconIdentifier(uuid=scan_value.uuid, major=scan_value.major, minor=scan_value.minor),
                 create=create_peers
             )
             if peer_id is not None:
@@ -610,16 +695,15 @@ class Locator:
     def convert_raw_scan_data(self, raw_scan_data: list[LocateWifiPeerSchema]) -> ScanData:
         return self.convert_wifi_scan(raw_scan_data, create_peers=False)
 
-    def get_xyz(self, identifier: TypedIdentifier) -> tuple[int, int, int] | None:
+    def get_xyz(self, identifier: PeerIdentifier) -> tuple[int, int, int] | None:
         i = self.get_peer_id(identifier)
         if i is None:
             return None
         return self.peers[i].xyz
 
-    def get_all_nodes_xyz(self) -> dict[TypedIdentifier, tuple[int, int, int]]:
+    def get_all_nodes_xyz(self) -> dict[PeerIdentifier, tuple[int, int, int]]:
         return {
-            peer.identifier: peer.xyz for peer in self.peers[:len(self.xyz)]
-            if isinstance(peer.identifier, MacAddress)
+            next(iter(peer.wifi_bssids)): peer.xyz for peer in self.peers[:len(self.xyz)] if peer.wifi_bssids
         }
 
     def locate(self, raw_scan_data: list[LocateWifiPeerSchema], permissions=None,
@@ -836,7 +920,10 @@ class Locator:
         return a.geometry_prep.intersects(b.geometry)
 
     def _raw_locate_range(self, peer_ids: tuple[int, ...], scan_data: ScanData,
-                          debug=settings.DEBUG, knobs: RangeLocateKnobs | None = None) -> RawRangeLocatorResult:
+                          debug=settings.DEBUG, knobs: RangeLocateKnobs | None = None,
+                          initial_guess=None, bounds=None, restrictions=None,
+                          correct_xyz: Optional[tuple[int, int, int]] = None) -> RawRangeLocatorResult | None:
+
         if knobs is None:
             knobs = RangeLocateKnobs()
 
@@ -866,6 +953,8 @@ class Locator:
 
         # calculating the distances and normalized vectors between beacons
         # todo: pre-calculate this
+
+        '''
         beacon_pair_vectors = np.subtract(
             relevant_xyz.reshape((1, -1, 3)),
             relevant_xyz.reshape((-1, 1, 3)),
@@ -893,7 +982,7 @@ class Locator:
             beacon_triple_sideways_vectors.transpose((1, 2, 0, 3))
         )
 
-        # start_point for triple intersections
+        # base_point for triple intersections
         # this is the point if intersection distance from beacon 0 and from beacon 1 are zero
         intersection_start_point = relevant_xyz.reshape((1, -1, 1, 3)) - (
             beacon_triple_sideways_vectors.transpose(2, 0, 1, 3)
@@ -907,6 +996,107 @@ class Locator:
             np_ranges_squared.reshape((1, -1)),
             where=~mask_2d,
             out=None,
+        )
+        '''
+        np_peer_ids = np.array(peer_ids)
+        peer_pair_distances = self.peer_pair_distances[np.ix_(peer_ids, peer_ids)]
+
+        # lets find out which spaces it can be and how much buffer we might need to act
+
+        remaining_indices = np.arange(0, len(np_ranges))
+
+        # find range pairs that are too small, drop those spheres
+        # todo: maybe we can increase the radius a bit instead?
+        too_small_pairs = peer_pair_distances - np_ranges.reshape((-1, 1)) - np_ranges.reshape((1, -1))
+        while (too_small := too_small_pairs[np.ix_(remaining_indices, remaining_indices)] > 0).any():
+            wrong_counter = Counter(chain.from_iterable(np.argwhere(too_small)))
+            i = wrong_counter.most_common()[0][0]
+            print("removing too small peer sphere:", relevant_xyz[remaining_indices[i]],
+                  "range:", np_ranges[remaining_indices[i]])
+            remaining_indices = np.delete(remaining_indices, i)
+
+        # find ranges that are soo big they are reduntant cause they encompass another sphere
+        too_big_spheres = np.any((
+            (np_ranges.reshape((-1, 1)) - peer_pair_distances > np_ranges.reshape((1, -1)))
+            & (np_ranges.reshape((-1, 1)) + peer_pair_distances > np_ranges.reshape((1, -1)))
+        )[np.ix_(remaining_indices, remaining_indices)], axis=1)
+        for i in np.argwhere(too_big_spheres).flatten():
+            print("removing too big peer sphere:", relevant_xyz[remaining_indices[i]],
+                  "range:", np_ranges[remaining_indices[i]])
+        remaining_indices = np.delete(remaining_indices, too_big_spheres)
+
+        if len(remaining_indices) < 3:
+            # todo: well, what if we didn't discard not-so-helpful peers?
+            return None
+
+        # remove ranges that we didn't like
+        np_ranges = np_ranges[remaining_indices]
+        np_peer_ids = np_peer_ids[remaining_indices]
+        relevant_xyz = relevant_xyz[remaining_indices]
+
+        peer_space_distances = self.peer_space_distances[np_peer_ids, :, :]
+        if restrictions and restrictions.spaces:
+            space_ids = np.array(tuple(set(self.space_ids) - restrictions.spaces))
+            peer_space_distances = peer_space_distances[:, space_ids, :]
+        else:
+            space_ids = np.array(self.space_ids)
+
+        # unreachable_with_peers
+        reachable_at_all = np.all(peer_space_distances[:, :, 0] != 255, axis=0)
+        peer_space_distances = peer_space_distances[:, reachable_at_all]
+        space_ids = space_ids[reachable_at_all]
+
+        # we are subtracting the measured range from the minimum range to catch this space
+        peer_spaces_in_range = (peer_space_distances[:, :, 0].astype(np.int16) - np_ranges.reshape((-1, 1))/100) <= 0
+
+        # get spaces that are in range of all peers
+        spaces_in_range = np.all(peer_spaces_in_range, axis=0)
+        if not np.any(spaces_in_range):
+            # okay, so the measurements don't make sense, no spaces fit
+            # todo: handle this by adding some distance or updating the results
+            # todo: maybe drop one peer??
+            return None
+
+        possible_spaces = space_ids[spaces_in_range]
+
+        space_ids = space_ids[spaces_in_range]
+        peer_spaces_in_range = peer_spaces_in_range[:, spaces_in_range]
+
+        # this is about how much range would need to be added for a peer sphere to completely contain a space
+        peer_spaces_diff_from_contained = peer_space_distances[:, spaces_in_range, 1] - np_ranges.reshape((-1, 1))/100
+        spaces_max_diff_from_contained = np.max(peer_spaces_diff_from_contained, axis=0)
+        peer_spaces_contained = (peer_spaces_diff_from_contained <= 0)
+
+        # only use the remaining indices
+
+        peer_bounds = relevant_xyz.reshape((1, -1, 3)) + (np.array([-1, 1]).reshape((2, 1)) * np_ranges.reshape((1, -1))).reshape((2, -1, 1))
+
+        common_bounds = (np.array((
+            np.max(peer_bounds[0], axis=0),
+            np.min(peer_bounds[1], axis=0),
+        )) // 100) + np.array([0, 1]).reshape((2, 1))
+
+        peer_iter = iter(zip(relevant_xyz, np_ranges))
+        peer_xyz, range = next(peer_iter)
+        volume = ZConvexVolume.get_sphere(resolution=1, bounds=common_bounds, center=peer_xyz//100, radius=range/100)
+
+        for peer_xyz, range in peer_iter:
+            volume.intersect_sphere(peer_xyz//100, range/100)
+            if not volume:
+                break
+
+        if not volume:
+            return None
+
+        avg = volume.get_average()
+        avg = avg[:3] / avg[3]
+
+        return RawRangeLocatorResult(
+            np_ranges=np.hstack((relevant_xyz, np_ranges)),
+            dimensions=3,
+            xyz=cast(tuple[int, int, int], tuple(int(i) for i in avg*100)),
+            precision=10,
+            space=None,
         )
 
         # we're now trying to find the intersections of the spheres
@@ -928,9 +1118,7 @@ class Locator:
             np.clip(np_ranges_squared.reshape((-1, 1)) - squared_distance_from_first_beacon, a_min=0, a_max=None)
         )
 
-        # we multiply this distance with the normalized vector between the two beacons,
-        # add the coordinates of the first beacon, and get the absolute coordinates of the circle's center
-        intersection_circle_center = relevant_xyz.reshape((-1, 1)) + distance_from_first_beacon * beacon_pair_vectors
+        '''
 
         # next, we get the triple-wise intersection points
         # for this, first, we treat the circles as planes and get the intersecion line
@@ -1369,16 +1557,19 @@ class Locator:
             precision=precision,
             space=located_space,
         )
+        '''
 
     def raw_locate_range(self, scan_data: ScanData, debug=settings.DEBUG,
-                         knobs: RangeLocateKnobs | None = None) -> RawRangeLocatorResult | None:
+                         knobs: RangeLocateKnobs | None = None,
+                         initial_guess=None, bounds=None) -> RawRangeLocatorResult | None:
         if knobs is None:
             knobs = RangeLocateKnobs()
         peer_ids, result = self._pre_locate_range(scan_data, knobs=knobs)
         if result is not None:
             return None
 
-        return self._raw_locate_range(peer_ids, scan_data, debug, knobs=knobs)
+        return self._raw_locate_range(peer_ids, scan_data, debug, knobs=knobs,
+                                      initial_guess=initial_guess, bounds=bounds)
 
 
     def locate_range(self, scan_data: ScanData, permissions=None, orig_addr=None,
@@ -1387,25 +1578,36 @@ class Locator:
         peer_ids, result = self._pre_locate_range(scan_data)
         if result is not None:
             return result
-        np_ranges, dimensions, result_x, precision, located_space = self._raw_locate_range(peer_ids, scan_data, debug)
-
-        result_pos = tuple(i/100 for i in result_x)
 
         router = Router.load()
         restrictions = router.get_restrictions(permissions)
 
-        result_distances = self.norm_func(np_ranges[:, :dimensions] - result_x[:dimensions], axis=1)/100
+        result: RawRangeLocatorResult | None = self._raw_locate_range(
+            peer_ids, scan_data, restrictions=restrictions,
+            correct_xyz=correct_xyz, debug=debug
+        )
+        if result is None:
+            # todo: suggest peers!
+            return LocatorResult(
+                location=None,
+                suggested_peers=[],
+            )
+
+        result_pos = tuple(i/100 for i in result.xyz)
+
+        result_distances = self.norm_func(result.np_ranges[:, :result.dimensions]
+                                          - result.xyz[:result.dimensions], axis=1)/100
 
         point = Point(result_pos[0], result_pos[1])
 
-        if located_space is None or located_space.id in restrictions.spaces:
+        if result.space is None or result.space.id in restrictions.spaces:
             level = router.levels[router.level_id_for_xyz(
                 # -1.3m cause we assume people to be above ground
-                (result_pos[0], result_pos[1], result_pos[2] - (1.3 if dimensions == 3 else 0)),
+                (result_pos[0], result_pos[1], result_pos[2] - (1.3 if result.dimensions == 3 else 0)),
                 restrictions=None, # yeah this is right
             )]
         else:
-            level = router.levels[located_space.level_id]
+            level = router.levels[result.space.level_id]
 
         if level.on_top_of_id:
             level = router.levels[level.on_top_of_id]
@@ -1413,13 +1615,13 @@ class Locator:
         # analyse
         analysis = []
         if correct_xyz is not None:
-            distance = float(np.linalg.norm(result_x[:dimensions] - np.array(correct_xyz[:dimensions])))/100
-            distance_2d = float(np.linalg.norm(result_x[:2] - np.array(correct_xyz[:2]))) / 100
+            distance = float(np.linalg.norm(result.xyz[:result.dimensions] - np.array(correct_xyz[:result.dimensions])))/100
+            distance_2d = float(np.linalg.norm(result.xyz[:2] - np.array(correct_xyz[:2]))) / 100
 
             analysis.append(
                 f"{tuple(round(float(i)/100, 2) for i in correct_xyz)} → "
-                f"({dimensions}D) {tuple(round(float(i)/100, 2) for i in result_x)}"
-                f"(off by {distance:.2f} m" + (f" (2D: {distance_2d:.2f} m" if dimensions > 2 else "") + ")"
+                f"({result.dimensions}D) {tuple(round(float(i)/100, 2) for i in result.xyz)}"
+                f"(off by {distance:.2f} m" + (f" (2D: {distance_2d:.2f} m" if result.dimensions > 2 else "") + ")"
             )
             correct_distances = np.linalg.norm(self.xyz[peer_ids, :] - np.array(correct_xyz), axis=1) / 100
         else:
@@ -1437,7 +1639,7 @@ class Locator:
                              f" → {correct_distance-result_distance:+.1f} m" if correct_distance is not None else ""))
 
         # if we are outside a space, let's move the user into the space
-        if located_space is None or located_space.id in restrictions.spaces:
+        if result.space is None or result.space.id in restrictions.spaces:
             new_level, new_point = self.move_into_space(
                 router=router, level=level, point=point,
                 restrictions=restrictions, max_space_distance=20,
@@ -1450,7 +1652,7 @@ class Locator:
             point = new_point
 
             # point may have been moved so we need to update the precision too
-            precision = round(precision + np.linalg.norm((new_point.x-point.x, new_point.y-point.y)), 2)
+            result.precision = round(result.precision + np.linalg.norm((new_point.x-point.x, new_point.y-point.y)), 2)
 
         # create location
         location = CustomLocation(
@@ -1489,14 +1691,14 @@ class Locator:
                 print("correct:", ", ".join(("%.2f" % i) for i in tuple(orig_xyz)))
                 print("diff:", ", ".join(("%.2f" % i) for i in tuple(orig_xyz-result_pos)))
             print()
-            print("measured ranges:", ", ".join(("%.2f" % i) for i in tuple(np_ranges[:, 3])))
+            print("measured ranges:", ", ".join(("%.2f" % i) for i in tuple(result.np_ranges[:, 3])))
             print("result ranges:", ", ".join(
-                ("%.2f" % i) for i in tuple(self.norm_func(np_ranges[:, :dimensions] - result_pos[:dimensions], axis=1))
+                ("%.2f" % i) for i in tuple(self.norm_func(result.np_ranges[:, :result.dimensions] - result_pos[:result.dimensions], axis=1))
             ))
             if orig_xyz is not None:
                 print("correct ranges:", ", ".join(
                     ("%.2f" % i)
-                    for i in tuple(self.norm_func(np_ranges[:, :dimensions] - orig_xyz[:dimensions], axis=1))
+                    for i in tuple(self.norm_func(result.np_ranges[:, :result.dimensions] - orig_xyz[:result.dimensions], axis=1))
                 ))
             print()
             #print("diff result-measured:", ", ".join(
@@ -1517,7 +1719,7 @@ class Locator:
             #print_cost("cost:", result_pos)
             #if orig_xyz is not None:
             #    print_cost("cost of correct position:", orig_xyz)
-            if dimensions > 2:
+            if result.dimensions > 2:
                 print("height:", result_pos[2])
             # print("scale:", (factor or results.x[3]))
 
@@ -1528,7 +1730,7 @@ class Locator:
             location=location,
             suggested_peers=suggestions,
             analysis=analysis,
-            precision=precision,
+            precision=result.precision,
         )
 
 
