@@ -13,7 +13,7 @@ except ImportError:
     from threading import local as LocalContext
 
 if TYPE_CHECKING:
-    from shapely import Polygon, MultiPolygon
+    from shapely import Polygon, MultiPolygon, intersects
 
 
 class GeometryIndexed:
@@ -132,17 +132,19 @@ class GeometryIndexed:
         maxx = min(maxx, self.x + width)
         maxy = min(maxy, self.y + height)
 
-        from shapely import prepared
-        from shapely.geometry import box
+        from shapely.creation import box
+        from shapely import intersects
+
+        xs = np.arange(minx * self.resolution, (maxx+1) * self.resolution, self.resolution)
+        ys = np.arange(miny * self.resolution, (maxy+1) * self.resolution, self.resolution)
+
+        x0 = xs[:-1].reshape((1, -1))
+        x1 = xs[1:].reshape((1, -1))
+        y0 = ys[:-1].reshape((-1, 1))
+        y1 = ys[1:].reshape((-1, 1))
 
         cells = np.zeros_like(self.data, dtype=bool)
-        prep = prepared.prep(geometry)
-        res = self.resolution
-        for iy, y in enumerate(range(miny * res, maxy * res, res), start=miny - self.y):
-            for ix, x in enumerate(range(minx * res, maxx * res, res), start=minx - self.x):
-                if prep.intersects(box(x, y, x + res, y + res)):
-                    cells[iy, ix] = True
-
+        cells[miny-self.y:maxy-self.y, minx-self.x:maxx-self.x] = intersects(box(x0, y0, x1, y1), geometry)  # noqa
         return cells
 
     @property
