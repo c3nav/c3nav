@@ -179,7 +179,8 @@ class LocatorPoint:
 
 
 @dataclass
-class RawRangeLocatorResult():
+class RawRangeLocatorResult:
+    np_peer_ids: np.typing.NDArray
     np_ranges: np.typing.NDArray
     dimensions: Literal[2, 3]
     xyz: tuple[int, int, int]
@@ -1092,6 +1093,7 @@ class Locator:
         avg = avg[:3] / avg[3]
 
         return RawRangeLocatorResult(
+            np_peer_ids=np_peer_ids,
             np_ranges=np.hstack((relevant_xyz, np_ranges)),
             dimensions=3,
             xyz=cast(tuple[int, int, int], tuple(int(i) for i in avg*100)),
@@ -1623,11 +1625,11 @@ class Locator:
                 f"({result.dimensions}D) {tuple(round(float(i)/100, 2) for i in result.xyz)}"
                 f"(off by {distance:.2f} m" + (f" (2D: {distance_2d:.2f} m" if result.dimensions > 2 else "") + ")"
             )
-            correct_distances = np.linalg.norm(self.xyz[peer_ids, :] - np.array(correct_xyz), axis=1) / 100
+            correct_distances = np.linalg.norm(self.xyz[result.np_peer_ids, :] - np.array(correct_xyz), axis=1) / 100
         else:
-            correct_distances = (None,) * len(peer_ids)
+            correct_distances = (None,) * len(result.np_peer_ids)
 
-        for peer_id, result_distance, correct_distance in zip(peer_ids, result_distances, correct_distances):
+        for peer_id, result_distance, correct_distance in zip(result.np_peer_ids, result_distances, correct_distances):
             peer = self.peers[peer_id]
             value = scan_data[peer_id]
             analysis.append(f"{tuple(round(float(i)/100, 2) for i in peer.xyz)}: "
