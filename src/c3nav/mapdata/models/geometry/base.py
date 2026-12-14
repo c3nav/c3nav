@@ -10,6 +10,7 @@ from shapely.ops import unary_union
 from c3nav.mapdata.models.base import SerializableMixin
 from c3nav.mapdata.utils.geometry import assert_multipolygon, good_representative_point, smart_mapping, unwrap_geom
 from c3nav.mapdata.utils.json import format_geojson
+from shapely import make_valid
 
 geometry_affecting_fields = ('height', 'width', 'access_restriction')
 
@@ -135,7 +136,7 @@ class GeometryMixin(SerializableMixin):
                 return new_geometry
         except AttributeError:
             return new_geometry
-        difference = new_geometry.symmetric_difference(unwrap_geom(self._orig_geometry))
+        difference = new_geometry.symmetric_difference(make_valid(unwrap_geom(self._orig_geometry), method="linework"))
         if self._meta.get_field('geometry').geomtype in ('polygon', 'multipolygon'):
             difference = unary_union(assert_multipolygon(difference))
         return difference
