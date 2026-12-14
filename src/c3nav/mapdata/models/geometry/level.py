@@ -700,8 +700,11 @@ class AltitudeArea(LevelGeometryMixin, models.Model):
 
             # need to do this to ensure it's identical
             # todo: use make_valid in more places
-            simplified = make_valid(field.to_python(field.get_final_value(new_area.geometry, as_json=True)),
-                                    method="linework")
+            simplified = unary_union(assert_multipolygon(
+                make_valid(field.to_python(field.get_final_value(new_area.geometry, as_json=True)), method="structure")
+            ))
+
+
             if not simplified.is_empty:
                 if not simplified.equals_exact(unwrap_geom(candidate.geometry), 0.00001):
                     num_modified += 1
