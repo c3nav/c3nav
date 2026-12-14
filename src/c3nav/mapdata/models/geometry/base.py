@@ -136,7 +136,7 @@ class GeometryMixin(SerializableMixin):
                 return new_geometry
         except AttributeError:
             return new_geometry
-        difference = new_geometry.symmetric_difference(make_valid(unwrap_geom(self._orig_geometry), method="linework"))
+        difference = new_geometry.symmetric_difference(make_valid(unwrap_geom(self._orig_geometry), method="structure"))
         if self._meta.get_field('geometry').geomtype in ('polygon', 'multipolygon'):
             difference = unary_union(assert_multipolygon(difference))
         return difference
