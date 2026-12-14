@@ -702,13 +702,14 @@ class AltitudeArea(LevelGeometryMixin, models.Model):
             # todo: use make_valid in more places
             simplified = make_valid(field.to_python(field.get_final_value(new_area.geometry, as_json=True)),
                                     method="linework")
-            if not simplified.equals_exact(unwrap_geom(candidate.geometry), 0.00001):
-                num_modified += 1
+            if not simplified.is_empty:
+                if not simplified.equals_exact(unwrap_geom(candidate.geometry), 0.00001):
+                    num_modified += 1
 
-            candidate.geometry = simplified
-            candidate.altitude = new_area.altitude
-            candidate.points = new_area.points
-            candidate.save()
+                candidate.geometry = simplified
+                candidate.altitude = new_area.altitude
+                candidate.points = new_area.points
+                candidate.save()
             areas_to_save.discard(new_area.tmpid)
             level_areas[new_area.level].discard(new_area.tmpid)
 
