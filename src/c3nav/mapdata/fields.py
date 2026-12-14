@@ -118,7 +118,7 @@ class GeometryField(models.JSONField):
             # if you get this error with wrappedgeometry, looked into wrapped_geom
             raise TypeError('Expected %s instance, got %s, %s instead.' % (
                 ' or '.join(c.__name__ for c in self.classes),
-                repr(value), value.wrapped_geom
+                repr(value), getattr(value, "wrapped_geom", value)
             ))
 
     def get_final_value(self, value, as_json=False):
