@@ -84,6 +84,15 @@ class LocateWifiPeerSchema(BaseSchema):
         title="information elements / vendor data",
         description="if avaiilable",
     )
+    moved_since: int | float | None = APIField(
+        default=None,
+        title="meters moved since measurement",
+        description="how many meters you expect the device to have moved at most since this measurement. "
+                    "specifying this vaule allows more precise positioning  for example: [number of seconds since "
+                    "the measurement was taken] × 1.5. (for a maxiimum movement speed of 5.4km/h). "
+                    "If available to you, you can use accelerometer data to estimate this more precisely or "
+                    "determine whether movement occured at all.",
+    )
 
 
 class RangePeerSchema(BaseSchema):

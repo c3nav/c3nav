@@ -24,6 +24,8 @@ positioning_api_router = APIRouter(tags=["positioning"])
 class LocateRequestSchema(BaseSchema):
     wifi_peers: list[LocateWifiPeerSchema] = APIField(
         title="list of visible/measured wifi location beacons",
+        description="You can supply more than one mesaurement per wifi location beacon, and supply their “age” "
+                    "specifying the “moved_since” attribute"
     )
     ibeacon_peers: list[LocateIBeaconPeerSchema] = APIField(
         title="list of visible/measured location iBeacons",
@@ -43,7 +45,32 @@ class PositioningResult(BaseSchema):
         Annotated[None, APIField(title="null", description="precision unknown or not applicable")]
     ] = APIField(
         title="precision",
-        description="estimated description in meters",
+        description="estimated maximum deviation in meters",
+    )
+    precision_y: Union[
+        Annotated[PositiveFloat, APIField(title="precision y")],
+        Annotated[None, APIField(title="null", description="precision unknown or not applicable")]
+    ] = APIField(
+        default=None,
+        title="precision y",
+        description="estimated secondary maximum deviation (always smaller than precision) in meters, "
+                    "to combine with precision into an ellipse",
+    )
+    precision_rot: Union[
+        Annotated[PositiveFloat, APIField(title="precision rotation")],
+        Annotated[None, APIField(title="null", description="precision unknown or not applicable")]
+    ] = APIField(
+        default=None,
+        title="precision rotation",
+        description="counterclockwise rotation of the precision ellipse in meters",
+    )
+    precision_z: Union[
+        Annotated[PositiveFloat, APIField(title="precision z")],
+        Annotated[None, APIField(title="null", description="precision unknown or not applicable")]
+    ] = APIField(
+        default=None,
+        title="precision z",
+        description="estimated maximum deviation on the z axis in meters, not part of the ellipse",
     )
     suggested_peers: list[RangePeerSchema] = APIField(
         title="suggested peers",
