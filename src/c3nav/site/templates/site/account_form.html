@@ -13,13 +13,20 @@
         <p><a href="{{ back_url }}?{{ request.META.QUERY_STRING }}">« {% trans 'back' %}</a></p>
     {% endif %}
 
+    {% for sso_service_id, sso_service_name in sso_services.items %}
+        <form id="sso-{{ sso_service_id }}" method="post" action="{% url 'social:begin' backend=sso_service_id %}" class="sso" data-noajax="true">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{% url 'site.account' %}">
+        </form>
+    {% endfor %}
+
     <form method="post" action="{{ request.path_info }}?{{ request.META.QUERY_STRING }}">
         {% csrf_token %}
         {{ form.as_p }}
         <button type="submit">{{ title }}</button>
         {% if sso_services %}
         {% for sso_service_id, sso_service_name in sso_services.items %}
-            <a href="{% url "social:begin" sso_service_id %}?{{ redirect_query }}" class="button sso" target="_self">Login with {{ sso_service_name }}</a>
+            <button class="sso" type="submit" form="sso-{{ sso_service_id }}">Login with {{ sso_service_name }}</button>
         {% endfor %}
         {% endif %}
         {% if bottom_link_url %}

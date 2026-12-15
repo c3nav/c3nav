@@ -211,6 +211,11 @@ main.account form {
 #modal-content form button[type=submit], #modal-content form .button.sso, #modal-content .answers .button {
     display: block;
     width: 100%;
+    margin-left: 0;
+}
+
+#modal-content form.sso {
+    margin-bottom: 0;
 }
 
 form label:has(+[type=checkbox]) {

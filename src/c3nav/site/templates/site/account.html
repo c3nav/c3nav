@@ -55,7 +55,11 @@
     <hr>
         <p>{% trans 'SSO Connections:' %}</p>
         {% for backend, name in sso_backends.not_associated.items %}
-        <p><a class="button" href="{% url 'social:begin' backend=backend %}?next={% url 'site.account' %}" target="_self">Link {{ name }}</a></p>
+            <form method="post" action="{% url 'social:begin' backend=backend %}" data-noajax="true">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'site.account' %}">
+                <button type="submit">Link {{ name }}</button>
+            </form>
         {% endfor %}
         {% for backend, name in sso_backends.associated.items %}
         <p><a class="button delete" href="{% url 'social:disconnect' backend=backend %}?next={% url 'site.account' %}" target="_self">Unlink {{ name }}</a></p>

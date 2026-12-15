@@ -820,6 +820,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 SOCIAL_AUTH_STRATEGY = 'c3nav.control.sso.strategy.C3navStrategy'
 SOCIAL_AUTH_JSONFIELD_ENABLED = DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql'
+SOCIAL_AUTH_ENABLE_LAUNCH_BRIDGES = ['app_launch', 'idp_launch']
 
 AUTHENTICATION_BACKENDS = (
     'django.contrib.auth.backends.ModelBackend',
