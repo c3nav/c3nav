@@ -1682,6 +1682,10 @@ c3nav = {
         $.get(location, c3nav._modal_loaded).fail(c3nav._modal_error);
     },
     _modal_submit: function (e) {
+        if ($(this).is('[data-noajax]')) {
+            console.log('noajax');
+            return;
+        }
         e.preventDefault();
         $.ajax({
             url: $(this).attr('action'),
