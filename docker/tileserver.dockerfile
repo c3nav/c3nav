@@ -22,7 +22,7 @@ RUN --mount=type=cache,target=/var/cache/apt,id=apt_$TARGETARCH --mount=type=tmp
     python3.14-venv=3.14.4-1ubuntu0.2 \
     # renovate: srcname=python-pip
     python3-pip=25.1.1+dfsg-1ubuntu2 \
-    curl=8.18.0-1ubuntu2.8 \
+    curl=8.18.0-1ubuntu2.9 \
     # renovate: srcname=pcre2
     libpcre2-posix3=10.46-1ubuntu0.1 \
     # renovate: srcname=libmemcached
