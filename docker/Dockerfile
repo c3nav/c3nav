@@ -26,7 +26,7 @@ RUN --mount=type=cache,target=/var/cache/apt,id=apt_$TARGETARCH --mount=type=tmp
     libpq5=18.7-0ubuntu0.26.04.1 \
     # renovate: srcname=postgresql-18
     postgresql-client-18=18.7-0ubuntu0.26.04.1 \
-    curl=8.18.0-1ubuntu2.8 \
+    curl=8.18.0-1ubuntu2.9 \
     # renovate: srcname=pcre2
     libpcre2-posix3=10.46-1ubuntu0.1 \
     # renovate: srcname=librsvg
