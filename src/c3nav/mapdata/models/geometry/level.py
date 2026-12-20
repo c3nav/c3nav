@@ -354,7 +354,7 @@ class AltitudeArea(LevelGeometryMixin, models.Model):
                             area.altitude = altitudemarker.altitude
                             break
                     else:
-                        for ramp in space_ramps[space.pk]:
+                        for ramp in space_ramps.get(space.pk, ()):
                             if ramp.geometry_prep.contains(unwrap_geom(altitudemarker.geometry)):
                                 ramp.markers.append(altitudemarker)
                                 break
