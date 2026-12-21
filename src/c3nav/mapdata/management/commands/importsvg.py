@@ -10,6 +10,7 @@ from shapely.geometry import Polygon
 
 from c3nav.mapdata.models import Area, MapUpdate, Obstacle, Space
 from c3nav.mapdata.utils.cache.changes import changed_geometries
+from c3nav.mapdata.utils.geometry import unwrap_geom
 
 
 class Command(BaseCommand):
@@ -177,6 +178,9 @@ class Command(BaseCommand):
         if model.objects.filter(space=options['space'], import_tag=options['name']).exists():
             raise CommandError(_('objects with this import tag already exist in this space.'))
 
+        space = Space.objects.get(pk=options['space'])
+        space_geom = unwrap_geom(space.geometry)
+
         with MapUpdate.lock():
             changed_geometries.reset()
             for path in svg.findall('.//svg:path', namespaces):
@@ -188,8 +192,9 @@ class Command(BaseCommand):
                     polygon = scale(polygon, xfact=1, yfact=-1, origin=(0, svg_height/2))
                     polygon = scale(polygon, xfact=width / svg_width, yfact=height / svg_height, origin=(0, 0))
                     polygon = translate(polygon, xoff=minx, yoff=miny)
-                    obj = model(geometry=polygon, space=options['space'], import_tag=options['name'])
-                    obj.save()
+                    if polygon.intersects(space_geom):
+                        obj = model(geometry=polygon, space=options['space'], import_tag=options['name'])
+                        obj.save()
             MapUpdate.objects.create(type='importsvg')
 
         logger = logging.getLogger('c3nav')
