@@ -31,7 +31,7 @@ class Command(BaseCommand):
         parser.add_argument('name', type=str, help=_('name of the import'))
         parser.add_argument('--type', type=str, required=True, choices=('areas', 'obstacles'),
                             help=_('type of objects to create'))
-        parser.add_argument('--space', type=self.space_value, required=True,
+        parser.add_argument('--space', type=self.space_value, required=True, nargs="+",
                             help=_('space to add the objects to'))
         parser.add_argument('--minx', type=float, required=True,
                             help=_('minimum x coordinate, everthing left of it will be cropped'))
@@ -178,8 +178,7 @@ class Command(BaseCommand):
         if model.objects.filter(space=options['space'], import_tag=options['name']).exists():
             raise CommandError(_('objects with this import tag already exist in this space.'))
 
-        space = Space.objects.get(pk=options['space'])
-        space_geom = unwrap_geom(space.geometry)
+        spaces = tuple(Space.objects.filter(pk__in=options['space']))
 
         with MapUpdate.lock():
             changed_geometries.reset()
@@ -192,9 +191,13 @@ class Command(BaseCommand):
                     polygon = scale(polygon, xfact=1, yfact=-1, origin=(0, svg_height/2))
                     polygon = scale(polygon, xfact=width / svg_width, yfact=height / svg_height, origin=(0, 0))
                     polygon = translate(polygon, xoff=minx, yoff=miny)
-                    if polygon.intersects(space_geom):
-                        obj = model(geometry=polygon, space=options['space'], import_tag=options['name'])
-                        obj.save()
+                    possible_spaces = tuple(space for space in spaces if space.geometry.intersects(polygon))
+                    if not possible_spaces:
+                        print("found polygon with no possible space")
+                        continue
+                    space = max(possible_spaces, key=space.geometry.intersection(polygon).area)
+                    obj = model(geometry=polygon, space=space, import_tag=options['name'])
+                    obj.save()
             MapUpdate.objects.create(type='importsvg')
 
         logger = logging.getLogger('c3nav')
