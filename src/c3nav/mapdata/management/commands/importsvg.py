@@ -175,10 +175,8 @@ class Command(BaseCommand):
         if svg.findall('.//*[@transform]'):
             raise CommandError(_('svg contains transform attributes. Use inkscape apply transforms.'))
 
-        if model.objects.filter(space_id__in=options['space'], import_tag=options['name']).exists():
+        if model.objects.filter(space__in=options['space'], import_tag=options['name']).exists():
             raise CommandError(_('objects with this import tag already exist in this space.'))
-
-        spaces = tuple(Space.objects.filter(pk__in=options['space']))
 
         with MapUpdate.lock():
             changed_geometries.reset()
@@ -191,7 +189,7 @@ class Command(BaseCommand):
                     polygon = scale(polygon, xfact=1, yfact=-1, origin=(0, svg_height/2))
                     polygon = scale(polygon, xfact=width / svg_width, yfact=height / svg_height, origin=(0, 0))
                     polygon = translate(polygon, xoff=minx, yoff=miny)
-                    possible_spaces = tuple(space for space in spaces if space.geometry.intersects(polygon))
+                    possible_spaces = tuple(space for space in options["space"] if space.geometry.intersects(polygon))
                     if not possible_spaces:
                         print("found polygon with no possible space")
                         continue
@@ -204,4 +202,4 @@ class Command(BaseCommand):
         logger.info('Imported, map update created.')
         logger.info('Next step: go into the shell and edit them using '
                     '%s.objects.filter(space_id__in=%r, import_tag=%r)' %
-                    (model.__name__, tuple(options['space']), options['name']))
+                    (model.__name__, tuple(s.pk for s in options['space']), options['name']))
