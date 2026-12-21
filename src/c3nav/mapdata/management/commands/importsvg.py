@@ -195,7 +195,7 @@ class Command(BaseCommand):
                     if not possible_spaces:
                         print("found polygon with no possible space")
                         continue
-                    space = max(possible_spaces, key=space.geometry.intersection(polygon).area)
+                    space = max(possible_spaces, key=lambda s: s.geometry.intersection(polygon).area)
                     obj = model(geometry=polygon, space=space, import_tag=options['name'])
                     obj.save()
             MapUpdate.objects.create(type='importsvg')
