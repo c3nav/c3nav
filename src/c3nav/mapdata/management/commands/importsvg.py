@@ -175,7 +175,7 @@ class Command(BaseCommand):
         if svg.findall('.//*[@transform]'):
             raise CommandError(_('svg contains transform attributes. Use inkscape apply transforms.'))
 
-        if model.objects.filter(space=options['space'], import_tag=options['name']).exists():
+        if model.objects.filter(space_id__in=options['space'], import_tag=options['name']).exists():
             raise CommandError(_('objects with this import tag already exist in this space.'))
 
         spaces = tuple(Space.objects.filter(pk__in=options['space']))
@@ -203,5 +203,5 @@ class Command(BaseCommand):
         logger = logging.getLogger('c3nav')
         logger.info('Imported, map update created.')
         logger.info('Next step: go into the shell and edit them using '
-                    '%s.objects.filter(space_id=%r, import_tag=%r)' %
-                    (model.__name__, options['space'].pk, options['name']))
+                    '%s.objects.filter(space_id__in=%r, import_tag=%r)' %
+                    (model.__name__, tuple(options['space']), options['name']))
