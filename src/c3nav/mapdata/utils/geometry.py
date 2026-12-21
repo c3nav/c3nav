@@ -1,15 +1,18 @@
 import math
-from collections import deque, namedtuple
+from collections import namedtuple
 from itertools import chain
-from typing import List, Sequence, Union
+from typing import List, Union, overload, Iterable
 
 import matplotlib.pyplot as plt
 import numpy as np
 from django.utils.functional import cached_property
-from shapely import prepared
-from shapely.geometry import GeometryCollection, LinearRing, LineString, MultiLineString, MultiPolygon, Point, Polygon
+from shapely import prepared, simplify, set_precision, normalize, line_merge, make_valid
+from shapely.geometry import GeometryCollection, LinearRing, LineString, MultiLineString, MultiPolygon, Point, Polygon, \
+    JOIN_STYLE
 from shapely.geometry import mapping as shapely_mapping
 from shapely.geometry import shape as shapely_shape
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import polygonize, unary_union
 from shapely.plotting import plot_polygon
 
 
@@ -65,10 +68,14 @@ def assert_multipolygon(geometry: Polygon | MultiPolygon | GeometryCollection) -
     :param geometry: a Polygon or a MultiPolygon
     :return: a list of Polygons
     """
+    if not isinstance(geometry, BaseGeometry):
+        geometry = GeometryCollection(tuple(geometry))
     if geometry.is_empty:
         return []
     if isinstance(geometry, Polygon):
         return [geometry]
+    if not hasattr(geometry, "geoms"):
+        return []
     return [geom for geom in geometry.geoms if isinstance(geom, Polygon)]
 
 
@@ -78,10 +85,14 @@ def assert_multilinestring(geometry: LineString | MultiLineString | GeometryColl
     :param geometry: a LineString or a MultiLineString
     :return: a list of LineStrings
     """
+    if not isinstance(geometry, BaseGeometry):
+        geometry = GeometryCollection(tuple(geometry))
     if geometry.is_empty:
         return []
     if isinstance(geometry, LineString):
         return [geometry]
+    if not hasattr(geometry, "geoms"):
+        return []
     return [geom for geom in geometry.geoms if isinstance(geom, LineString)]
 
 
@@ -170,152 +181,94 @@ def cut_line_with_point(line: LineString, point: Point):
                     LineString(pointlist + line.coords[i+(1 if subdistance == distance else 0):]))
 
 
-def cut_polygon_with_line(polygon: Union[Polygon, MultiPolygon, Sequence[Polygon]], line: LineString) -> List[Polygon]:
-    orig_polygon = assert_multipolygon(polygon) if isinstance(polygon, (MultiPolygon, Polygon)) else polygon
-    polygons: List[List[LinearRing]] = []
-    # noinspection PyTypeChecker
-    for polygon in orig_polygon:
-        polygons.append([polygon.exterior, *polygon.interiors])
+def calculate_precision(geometry: BaseGeometry):
+    if geometry.is_empty:
+        return 10 ** -12
+    # this used to be -14 but -12 might be needed. before lowering it more, reevaluate this code please
+    return 10 ** (-12 + int(math.ceil(math.log10(max((abs(i) for i in geometry.bounds), default=1)))))
 
-    # find intersection points between the line and polygon rings
-    points = deque()
-    line_prep = prepared.prep(line)
-    for i, polygon in enumerate(polygons):
-        for j, ring in enumerate(polygon):
-            if not line_prep.intersects(ring):
-                continue
-            intersection = ring.intersection(line)
-            for item in getattr(intersection, 'geoms', (intersection, )):
-                if isinstance(item, Point):
-                    points.append(cutpoint(item, i, j))
-                elif isinstance(item, LineString):
-                    points.append(cutpoint(Point(*item.coords[0]), i, j))
-                    points.append(cutpoint(Point(*item.coords[-1]), i, j))
-                else:
-                    raise ValueError
 
-    # sort the points by distance along the line
-    points = deque(sorted(points, key=lambda p: line.project(p.point)))
+def _remove_redundant_points_coords_linearring(ring: LinearRing) -> list[tuple[float, ...]]:
+    coords = tuple(ring.coords)
+    if coords[0] == coords[-1]:
+        coords = coords[:-1]
+    if len(coords) < 3:
+        return list(coords)
+    new_coords = []
+    for i in range(len(coords)):
+        if not ((coords[i][0] == coords[i-1][0] and coords[i-1][0] == coords[i-2][0]) or
+                (coords[i][1] == coords[i-1][1] and coords[i-1][1] == coords[i-2][1])):
+            new_coords.append(coords[i-1])
+    return new_coords
 
-    if not points:
-        return orig_polygon
 
-    # go through all points and cut pair-wise
-    last = points.popleft()
-    while points:
-        current = points.popleft()
+def _remove_redundant_points_coords_linestring(ring: LineString) -> list[tuple[float, ...]]:
+    coords = tuple(ring.coords)
+    if len(coords) < 3:
+        return list(coords)
+    new_coords = [coords[0]]
+    for i in range(1, len(coords)-1):
+        if not ((coords[i-1][0] == coords[i][0] and coords[i][0] == coords[i+1][0]) or
+                (coords[i-1][1] == coords[i][1] and coords[i][1] == coords[i+1][1])):
+            new_coords.append(coords[i])
+    new_coords.append(coords[-1])
+    return new_coords
 
-        # don't to anything between different polygons
-        if current.polygon != last.polygon:
-            last = current
-            continue
 
-        polygon = polygons[current.polygon]
-        segment = cut_line_with_point(cut_line_with_point(line, last.point)[-1], current.point)[0]
+def remove_redundant_points_polygon(polygon: Polygon) -> Polygon:
+    polygon = simplify(polygon, tolerance=0)
+    return Polygon(
+        _remove_redundant_points_coords_linearring(polygon.exterior),
+        [_remove_redundant_points_coords_linearring(interior) for interior in polygon.interiors],
+    )
 
-        if current.ring != last.ring:
-            # connect rings
-            ring1 = cut_line_with_point(polygon[last.ring], last.point)
-            ring2 = cut_line_with_point(polygon[current.ring], current.point)
-            new_ring = LinearRing(ring1[1].coords[:-1] + ring1[0].coords[:-1] + segment.coords[:-1] +
-                                  ring2[1].coords[:-1] + ring2[0].coords[:-1] + segment.coords[::-1])
-            if current.ring == 0 or last.ring == 0:
-                # join an interior with exterior
-                new_i = 0
-                polygon[0] = new_ring
-                interior = current.ring if last.ring == 0 else last.ring
-                polygon[interior] = None
-                mapping = {interior: new_i}
-            else:
-                # join two interiors
-                new_i = len(polygon)
-                mapping = {last.ring: new_i, current.ring: new_i}
-                polygon.append(new_ring)
-                polygon[last.ring] = None
-                polygon[current.ring] = None
 
-            # fix all remaining cut points that refer to the rings we just joined to point the the correct ring
-            points = deque((cutpoint(item.point, item.polygon, mapping[item.ring])
-                            if (item.polygon == current.polygon and item.ring in mapping) else item)
-                           for item in points)
-            last = cutpoint(current.point, current.polygon, new_i)
-            continue
+def remove_redundant_points_linestring(line: LineString) -> LineString:
+    line = simplify(line, tolerance=0)
+    return LineString(_remove_redundant_points_coords_linestring(line))
 
-        # check if this is not a cut through emptyness
-        # half-cut polygons are invalid geometry and shapely won't deal with them
-        # so we have to do this the complicated way
-        ring = cut_line_with_point(polygon[current.ring], current.point)
-        ring = ring[0] if len(ring) == 1 else LinearRing(ring[1].coords[:-1] + ring[0].coords[0:])
-        ring = cut_line_with_point(ring, last.point)
 
-        if len(ring) == 1:
-            continue
+def remove_redundent_points[T: BaseGeometry](geometry: T) -> T:
+    match geometry:
+        case LineString():
+            return remove_redundant_points_linestring(geometry)
+        case MultiLineString():
+            return MultiLineString(remove_redundant_points_linestring(geom) for geom in geometry.geoms)
+        case Polygon():
+            return remove_redundant_points_polygon(geometry)
+        case MultiPolygon():
+            return MultiPolygon(remove_redundant_points_polygon(geom) for geom in geometry.geoms)
+        case GeometryCollection():
+            return GeometryCollection(remove_redundent_points(geom) for geom in geometry.geoms)
+        case _:
+            raise ValueError(f"Unsupported geometry for remove_redundant_points: {geometry}")
 
-        point_forwards = ring[1].coords[1]
-        point_backwards = ring[0].coords[-2]
-        angle_forwards = math.atan2(point_forwards[0] - last.point.x, point_forwards[1] - last.point.y)
-        angle_backwards = math.atan2(point_backwards[0] - last.point.x, point_backwards[1] - last.point.y)
-        next_segment_point = Point(segment.coords[1])
-        angle_segment = math.atan2(next_segment_point.x - last.point.x, next_segment_point.y - last.point.y)
 
-        while angle_forwards <= angle_backwards:
-            angle_forwards += 2*math.pi
-        if angle_segment < angle_backwards:
-            while angle_segment < angle_backwards:
-                angle_segment += 2*math.pi
+def cut_polygons_with_lines(polygon: Union[Polygon, MultiPolygon, GeometryCollection],
+                            lines: list[LineString]) -> tuple[Union[Polygon, MultiPolygon], ...]:
+    precision = calculate_precision(polygon)
+    polygon_prep = prepared.prep(polygon.buffer(precision, join_style=JOIN_STYLE.round, quad_segs=2))
+    polygons = []
+    holes = []
+    for item in polygonize([
+        line for line in assert_multilinestring(unary_union(line_merge((  # noqa
+            *chain.from_iterable((p.exterior, *p.interiors) for p in assert_multipolygon(polygon)),
+            *lines,
+        ))))
+        if polygon_prep.covers(line)
+    ]):
+        if polygon_prep.covers(item):
+            polygons.append(item)
         else:
-            while angle_segment > angle_forwards:
-                angle_segment -= 2*math.pi
+            holes.append(item)
 
-        # if we cut through emptiness, continue
-        if not (angle_backwards < angle_segment < angle_forwards):
-            last = current
-            continue
-
-        # split ring
-        new_i = len(polygons)
-        old_ring = LinearRing(ring[0].coords[:-1] + segment.coords[0:])
-        new_ring = LinearRing(ring[1].coords[:-1] + segment.coords[::-1])
-
-        # if this is not an exterior cut but creates a new polygon inside a hole,
-        # make sure that new_ring contains the exterior for the new polygon
-        if current.ring != 0 and not new_ring.is_ccw:
-            new_ring, old_ring = old_ring, new_ring
-
-        new_geom = Polygon(new_ring)
-        polygon[current.ring] = old_ring
-        new_polygon = [new_ring]
-        polygons.append(new_polygon)
-        mapping = {}
-
-        # assign all [other] interiors of the old polygon to one of the two new polygons
-        for i, interior in enumerate(polygon[1:], start=1):
-            if i == current.ring:
-                continue
-            if interior is not None and new_geom.contains(interior):
-                polygon[i] = None
-                mapping[i] = len(new_polygon)
-                new_polygon.append(interior)
-
-        # fix all remaining cut points to point to the new polygon if they refer to moved interiors
-        points = deque((cutpoint(item.point, new_i, mapping[item.ring])
-                        if (item.polygon == current.polygon and item.ring in mapping) else item)
-                       for item in points)
-
-        # fix all remaining cut points that refer to the ring we just split to point the the correct new ring
-        points = deque((cutpoint(item.point, new_i, 0)
-                        if (item.polygon == current.polygon and item.ring == current.ring and
-                            not old_ring.contains(item.point)) else item)
-                       for item in points)
-
-        last = cutpoint(current.point, new_i, 0)
-
-    result = deque()
-    for polygon in polygons:
-        polygon = [ring for ring in polygon if ring is not None]
-        new_polygon = Polygon(polygon[0], tuple(polygon[1:]))
-        result.append(new_polygon)
-    return list(result)
+    polygons_prep = [prepared.prep(polygon.buffer(precision*2, join_style=JOIN_STYLE.round, quad_segs=2))
+                     for polygon in polygons]
+    return tuple(
+        remove_redundant_points_polygon(
+            polygon.difference(unary_union([hole for hole in holes if polygons_prep[i].covers(hole)])),
+        ) for i, polygon in enumerate(polygons)
+    )
 
 
 def clean_cut_polygon(polygon: Polygon) -> Polygon:
@@ -427,3 +380,65 @@ def get_line_of_sight(point: Point, polygon: Polygon | MultiPolygon, plot=False)
         ax.scatter(x=[point.x], y=[point.y], c="red", s=30)
         plt.show()
     return polygon
+
+
+@overload
+def snap_to_grid_and_fully_normalized(geom: Union[Polygon, MultiPolygon]) -> Union[Polygon, MultiPolygon]:
+    pass
+
+
+@overload
+def snap_to_grid_and_fully_normalized(geom: Union[LineString, MultiLineString]) -> Union[LineString, MultiLineString]:
+    pass
+
+
+@overload
+def snap_to_grid_and_fully_normalized(geom: GeometryCollection) -> GeometryCollection:
+    pass
+
+
+def snap_to_grid_and_fully_normalized(geom: BaseGeometry) -> BaseGeometry:
+    match geom:
+        case MultiLineString() | LineString():
+            for i in range(10):
+                new_geom = normalize(unary_union(tuple(
+                    remove_redundant_points_linestring(LineString(_snap_to_grid_coords(linestring.coords)))
+                    for linestring in assert_multilinestring(set_precision(set_precision(geom, 0.01), 0))
+                )))
+                if new_geom == geom:  # todo: can we shorten this?
+                    break
+                geom = new_geom
+            return geom
+        case Polygon() | MultiPolygon():
+            for i in range(10):
+                new_geom = normalize(unary_union(tuple(
+                    remove_redundant_points_polygon(_snap_to_grid_polygon(polygon))
+                    for polygon in assert_multipolygon(set_precision(set_precision(geom, 0.01), 0))
+                )))
+                if new_geom == geom:
+                    break
+                geom = new_geom
+            else:
+                raise ValueError
+            return geom
+        case Point():
+            return Point(round(geom.x, 2), round(geom.y, 2))
+        case GeometryCollection():
+            return GeometryCollection(tuple(snap_to_grid_and_fully_normalized(g) for g in geom.geoms))
+        case _:
+            raise ValueError(f"Unsupported geometry for snap_to_grid_and_fully_normalized: {geom}")
+
+
+def _snap_to_grid_coords(coords: Iterable[tuple[float, float]]) -> tuple[tuple[float, float], ...]:
+    return tuple((round(x, 2), round(y, 2)) for x, y in coords)
+
+
+def _snap_to_grid_polygon(polygon: Polygon) -> Polygon:
+    return make_valid(Polygon(  # noqa
+        _snap_to_grid_coords(polygon.exterior.coords),
+        tuple(_snap_to_grid_coords(interior.coords) for interior in polygon.interiors),
+    ))
+
+
+def _snap_to_grid_point(point: Point) -> Point:
+    return Point(round(point.x, 2), round(point.y, 2))
