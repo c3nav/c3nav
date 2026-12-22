@@ -160,7 +160,9 @@ def get_level_geometries_result(request, level_id: int, update_cache_key: str, u
     levels_on_top = [levels[pk] for pk in levels_for_level.levels_on_top]
 
     # todo: permissions?
-    graphnodes = tuple(chain.from_iterable(space.graphnodes.all() for space in levels[level.pk].spaces.all()))
+    graphnodes = tuple(chain.from_iterable(
+        space.graphnodes.all() for space in chain.from_iterable(level.spaces.all() for level in levels.values())
+    ))
     graphnodes_lookup = {node.pk: node for node in graphnodes}
 
     graphedges = GraphEdge.objects.all()
