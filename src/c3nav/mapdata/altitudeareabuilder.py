@@ -336,8 +336,7 @@ class AltitudeAreaBuilder:
             assert_multilinestring(stair_ramp_cuts),
             assert_multilinestring(unary_union(tuple(chain.from_iterable(
                 chain((polygon.exterior, ), polygon.interiors)
-                for polygon in chain.from_iterable(assert_multipolygon(obstacle) for obstacle in obstacles
-                                                   if stair_ramp_cuts_prep.intersects(obstacle))
+                for polygon in chain.from_iterable(assert_multipolygon(obstacle) for obstacle in obstacles)
             ))))
         ))
 
