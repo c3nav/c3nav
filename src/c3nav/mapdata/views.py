@@ -417,53 +417,81 @@ def tile(request, level, zoom, x, y, theme, ext: Union[Literal["png"], Literal["
     data = None
     tile_directory, last_update_file, tile_file, tile_cache_update_cache_key = '', '', '', ''
 
-    # get tile cache last update
-    if settings.CACHE_TILES:
-        tile_directory = settings.TILES_ROOT / str(level) / str(zoom) / str(x) / str(y) / access_cache_key
-        last_update_file = tile_directory / 'last_update'
-        tile_file = tile_directory / f'{theme_key}.{ext}'
+    enable_locking = settings.HAS_REDIS
+    write_lock = None
 
-        # get tile cache last update
-        tile_cache_update_cache_key = 'mapdata:tile-cache-update:%d-%d-%d-%d' % (level, zoom, x, y)
-        tile_cache_update = cache.get(tile_cache_update_cache_key, None)
-        if tile_cache_update is None:
-            try:
-                tile_cache_update = last_update_file.read_text()
-            except FileNotFoundError:
-                pass
-
-        if tile_cache_update != base_cache_key:
-            try:
-                old_tile_directory = tile_directory.rename(tile_directory.parent /
-                                                           (tile_directory.name + '_old_tile_dir'))
-                rmtree(old_tile_directory)
-            except FileNotFoundError:
-                pass
+    def acquire_lock():
+        import redis
+        client = redis.Redis(connection_pool=settings.REDIS_CONNECTION_POOL)
+        lock = client.lock('tilerender:lock:%d-%d-%d-%d' % (level, zoom, x, y))
+        lock_acquired = lock.acquire(blocking=False)
+        if lock_acquired:
+            return lock
         else:
-            try:
-                data = tile_file.read_bytes()
-            except FileNotFoundError:
-                pass
+            return None
+
+    try:
+        # get tile cache last update
+        if settings.CACHE_TILES:
+            tile_directory = settings.TILES_ROOT / str(level) / str(zoom) / str(x) / str(y) / access_cache_key
+            last_update_file = tile_directory / 'last_update'
+            tile_file = tile_directory / f'{theme_key}.{ext}'
+
+            # get tile cache last update
+            tile_cache_update_cache_key = 'mapdata:tile-cache-update:%d-%d-%d-%d' % (level, zoom, x, y)
+            tile_cache_update = cache.get(tile_cache_update_cache_key, None)
+            if tile_cache_update is None:
+                try:
+                    tile_cache_update = last_update_file.read_text()
+                except FileNotFoundError:
+                    pass
+
+            if tile_cache_update != base_cache_key and enable_locking:
+                write_lock = acquire_lock()
+
+            if tile_cache_update != base_cache_key and (not enable_locking or write_lock is not None):
+                try:
+                    old_tile_directory = tile_directory.rename(tile_directory.parent /
+                                                               (tile_directory.name + '_old_tile_dir'))
+                    rmtree(old_tile_directory)
+                except FileNotFoundError:
+                    pass
+            else:
+                try:
+                    data = tile_file.read_bytes()
+                except FileNotFoundError:
+                    pass
+
+        if data is None:
+            if enable_locking and write_lock is None:
+                write_lock = acquire_lock()
+
+            if not enable_locking or write_lock is not None:
+                renderer = MapRenderer(level, minx, miny, maxx, maxy, scale=2 ** zoom, access_permissions=access_permissions)
+                image = renderer.render(ImageRenderEngine, theme=theme,
+                                        force_transparent_background=force_transparent_background)
+                data_png, data_webp = image.render()
+
+                if settings.CACHE_TILES:
+                    os.makedirs(tile_directory, exist_ok=True)
+
+                    tile_file_png = tile_directory / f'{theme_key}.png'
+                    tile_file_webp = tile_directory / f'{theme_key}.webp'
+
+                    tile_file_png.write_bytes(data_png)
+                    tile_file_webp.write_bytes(data_webp)
+
+                    last_update_file.write_text(base_cache_key)
+                    cache.set(tile_cache_update_cache_key, base_cache_key, 60)
+
+                data = data_png if ext == "png" else data_webp
+
+    finally:
+        if write_lock is not None:
+            write_lock.release()
 
     if data is None:
-        renderer = MapRenderer(level, minx, miny, maxx, maxy, scale=2 ** zoom, access_permissions=access_permissions)
-        image = renderer.render(ImageRenderEngine, theme=theme,
-                                force_transparent_background=force_transparent_background)
-        data_png, data_webp = image.render()
-
-        if settings.CACHE_TILES:
-            os.makedirs(tile_directory, exist_ok=True)
-
-            tile_file_png = tile_directory / f'{theme_key}.png'
-            tile_file_webp = tile_directory / f'{theme_key}.webp'
-
-            tile_file_png.write_bytes(data_png)
-            tile_file_webp.write_bytes(data_webp)
-
-            last_update_file.write_text(base_cache_key)
-            cache.set(tile_cache_update_cache_key, base_cache_key, 60)
-
-        data = data_png if ext == "png" else data_webp
+        return HttpResponse('', status=503)
 
     response = HttpResponse(data, f'image/{ext}')
     response['ETag'] = tile_etag
