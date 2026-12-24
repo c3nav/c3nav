@@ -44,6 +44,8 @@ class TileServer:
             raise Exception('C3NAV_UPSTREAM_BASE needs to be set.')
 
         self.upstream_timeout = int(os.environ.get('C3NAV_UPSTREAM_TIMEOUT', 5))
+        self.upstream_timeout_backoff = int(os.environ.get('C3NAV_UPSTREAM_BACKOFF', 30))
+        self.upstream_backoff_until = 0
 
         try:
             self.data_dir = os.environ.get('C3NAV_DATA_DIR', 'data')
@@ -353,46 +355,75 @@ class TileServer:
         if if_none_match == tile_etag:
             return self.not_modified(start_response, tile_etag, headers=cors_headers)
 
-        cache_key = path_info+'_'+tile_etag
+        cache_key = f"{path_info}_{tile_etag}"
         try:
             cached_result = self.cache.get(cache_key)
         except pylibmc.Error as e:
             logger.error("Can't read tile from memcached: " + repr(cache_key))
-            cached_result = None
-        if cached_result is not None:
-            return self.deliver_tile(start_response, tile_etag, cached_result, ext, headers=cors_headers)
+        else:
+            if cached_result is not None:
+                return self.deliver_tile(start_response, tile_etag, cached_result, ext, headers=cors_headers)
 
-        try:
-            r = requests.get(f'{self.upstream_base}/map/{level}/{zoom}/{x}/{y}/{theme_id}/{access_cache_key}.{ext}',
-                             headers=self.auth_headers, auth=self.http_auth, timeout=self.upstream_timeout)
-        except requests.exceptions.Timeout:
+        upstream_response = None
+        upstream_error = "?"
+        if time.time() < self.upstream_backoff_until:
+            upstream_error = "backoff"
+        else:
+            try:
+                upstream_response = requests.get(
+                    f'{self.upstream_base}/map/{level}/{zoom}/{x}/{y}/{theme_id}/{access_cache_key}.{ext}',
+                    headers=self.auth_headers, auth=self.http_auth, timeout=self.upstream_timeout
+                )
+            except requests.exceptions.Timeout:
+                # upstream not reachable for some funky reason
+                upstream_error = "timeout"
+                self.upstream_backoff_until = time.time()+self.upstream_timeout_backoff
+            except ConnectionError:
+                upstream_error = "unreachable"
+            else:
+                if upstream_response.status_code >= 500:
+                    upstream_error = "declined"
+                    upstream_response = None
+
+        if upstream_response is None:
             if if_none_match:
                 # send 304, even though it's wrong. just display an old tile, sorry.
-                return self.not_modified(start_response, tile_etag, headers=(*cors_headers, ('X-Timeout', 'true')))
-            # sorry, can't help you right now.
-            return self.service_unavailable(start_response, b'upstream timeout', headers=cors_headers)
-        except ConnectionError:
-            return self.service_unavailable(start_response, b'upstream fetch failed',
-                                            headers=cors_headers)
+                return self.not_modified(start_response, tile_etag,
+                                         headers=(*cors_headers, ('X-Fallback', upstream_error)))
 
-        if r.status_code == 200 and r.headers['Content-Type'] == f'image/{ext}':
-            if int(r.headers.get('X-Processed-Geometry-Update', 0)) < self.processed_geometry_update:
+            # lets see if we can deliver a tile with zero permission, but only if we have it cached
+            tile_etag = build_tile_etag(level, zoom, x, y, theme_id, base_cache_key, "0", self.tile_secret)
+            cache_key = f"{path_info}_{tile_etag}"
+            try:
+                cached_result = self.cache.get(cache_key)
+            except pylibmc.Error as e:
+                logger.error("Can't read tile from memcached: " + repr(cache_key))
+            else:
+                if cached_result is not None:
+                    return self.deliver_tile(start_response, tile_etag, cached_result, ext,
+                                             headers=(*cors_headers, ('X-Fallback', upstream_error)))
+
+            # sorry, can't help you right now.
+            return self.service_unavailable(start_response, f'upstream {upstream_error}'.encode(), headers=cors_headers)
+
+        if upstream_response.status_code == 200 and upstream_response.headers['Content-Type'] == f'image/{ext}':
+            if int(upstream_response.headers.get('X-Processed-Geometry-Update', 0)) < self.processed_geometry_update:
                 return self.service_unavailable(start_response, b'upstream is outdated',
                                                 headers=cors_headers)
             try:
-                self.cache.set(cache_key, r.content)
+                self.cache.set(cache_key, upstream_response.content)
             except pylibmc.Error as e:
                 logger.error("Can't write tile to cache: " + repr(cache_key))
 
-            return self.deliver_tile(start_response, tile_etag, r.content, ext, headers=cors_headers)
+            return self.deliver_tile(start_response, tile_etag, upstream_response.content, ext, headers=cors_headers)
 
-        start_response('%d %s' % (r.status_code, r.reason), [
+        start_response('%d %s' % (upstream_response.status_code, upstream_response.reason), [
             self.get_date_header(),
-            ('Content-Length', str(len(r.content))),
-            ('Content-Type', r.headers.get('Content-Type', 'text/plain')),
+            ('Content-Length', str(len(upstream_response.content))),
+            ('Content-Type', upstream_response.headers.get('Content-Type', 'text/plain')),
             *cors_headers,
         ])
-        return [r.content]
+        return [upstream_response.content]
 
 
 application = TileServer()
