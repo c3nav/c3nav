@@ -107,7 +107,7 @@ class MapRenderer:
                 for (order, color), areas in altitudearea.colors.items():
                     # only select ground colors if their access restriction is unlocked
                     areas = tuple(area for access_restriction, area in areas.items()
-                                  if access_restriction in access_permissions)
+                                  if access_restriction in access_permissions and bbox.intersects(area.geom))
                     if areas:
                         j += 1
                         hexcolor = ''.join(hex(int(i*255))[2:].zfill(2) for i in engine.color_to_rgb(color)).upper()
@@ -119,6 +119,8 @@ class MapRenderer:
                 for height, height_obstacles in altitudearea.obstacles.items():
                     for color, color_obstacles in height_obstacles.items():
                         for obstacle in color_obstacles:
+                            if not bbox.intersects(obstacle.geom):
+                                continue
                             obstacle_geom = obstacle.difference(crop_areas)
                             if color:
                                 fill_rgb = color_to_rgb(color)
