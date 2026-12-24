@@ -33,6 +33,8 @@ class UserPermissions(models.Model):
     grant_all_access = models.BooleanField(default=False, verbose_name=_('can grant access to everything'))
     grant_unlimited_access = models.BooleanField(default=False, verbose_name=_('grant unlimited access'))
     grant_space_access = models.BooleanField(default=False, verbose_name=_('can grant space access'))
+    grant_non_group_access = models.BooleanField(default=False,
+                                                 verbose_name=_('can grant access restrictions (rather than just groups)'))
 
     review_all_reports = models.BooleanField(default=False, verbose_name=_('can review all reports'))
     review_group_reports = models.ManyToManyField('mapdata.LocationGroup', blank=True,

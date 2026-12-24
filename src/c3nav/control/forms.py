@@ -112,19 +112,20 @@ class AccessPermissionForm(Form):
         })
 
         # construct choice field for access permissions
-        choices = [('', _('choose permissions…')),  # noqa
-                   ('all', ngettext_lazy('everything possible (%d permission)',
-                                         'everything possible (%d permissions)',
-                                         len(access_restrictions)) % len(access_restrictions))]
-
+        choices = [('', _('choose permissions…'))]  # noqa
+        if author_permissions.grant_non_group_access:
+            choices.append(('all', ngettext_lazy('everything possible (%d permission)',
+                                           'everything possible (%d permissions)',
+                                                 len(access_restrictions)) % len(access_restrictions)))
         choices.append((_('Access Permission Groups'), tuple(
             ('g%d' % group.pk, group.title)
             for group in groups
         )))
-        choices.append((_('Access Permissions'), tuple(
-            (str(pk), access_restriction.title)
-            for pk, access_restriction in self.access_restrictions.items()
-        )))
+        if author_permissions.grant_non_group_access:
+            choices.append((_('Access Permissions'), tuple(
+                (str(pk), access_restriction.title)
+                for pk, access_restriction in self.access_restrictions.items()
+            )))
 
         self.fields['access_restrictions'] = ChoiceField(choices=choices, required=True)
 
