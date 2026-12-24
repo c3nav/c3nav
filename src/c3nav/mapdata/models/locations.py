@@ -256,8 +256,9 @@ class SpecificLocation(Location, models.Model):
         icon = super().effective_icon
         if icon:
             return icon
+        related_name = self.__class__._meta.default_related_name.replace('dynamicl', 'dynamic_l')
         for group in self.groups.all():
-            if group.icon and getattr(group.category, 'allow_' + self.__class__._meta.default_related_name):
+            if group.icon and getattr(group.category, 'allow_' + related_name):
                 return group.icon
         return None
 
@@ -541,17 +542,21 @@ class DynamicLocation(CustomLocationProxyMixin, SpecificLocation, models.Model):
                 'available': False,
                 'id': self.pk,
                 'slug': self.slug,
+                'effective_slug': self.effective_slug,
                 'icon': self.effective_icon,
+                'effective_icon': self.effective_icon,
                 'title': str(self.title),
                 'subtitle': '%s %s, %s' % (_('currently unavailable'), _('(moving)'), self.subtitle)
             }
-        from c3nav.mapdata.schemas.models import CustomLocationSchema
-        result = CustomLocationSchema.model_validate(custom_location).model_dump()
+        from c3nav.mapdata.schemas.models import CustomLocationLocationSchema
+        result = CustomLocationLocationSchema.model_validate(custom_location).model_dump()
         result.update({
             'available': True,
             'id': self.pk,
             'slug': self.slug,
+            'effective_slug': self.effective_slug,
             'icon': self.effective_icon,
+            'effective_icon': self.effective_icon,
             'title': str(self.title),
             'subtitle': '%s %s%s, %s' % (
                 _('(moving)'),

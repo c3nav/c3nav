@@ -959,6 +959,13 @@ class PositionStatusSchema(BaseSchema):
     slug: NonEmptyStr = APIField(
         description="a description for the dynamic position that has been queried"
     )
+    effective_slug: NonEmptyStr = APIField(
+        description="effective slug of the dynamic position that has been queried"
+    )
+    short_name: Optional[NonEmptyStr] = APIField(
+        None,
+        description="short name for icons (only set for user-defined positions)",
+    )
 
 
 class PositionAvailabilitySchema(BaseSchema):
