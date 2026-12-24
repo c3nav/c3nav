@@ -70,7 +70,8 @@ class MapRenderer:
             if not bbox.intersects(geoms.affected_area):
                 continue
 
-            visible_altitudeareas = tuple(a for a in geoms.altitudeareas if bbox.intersects(a.geom))
+            visible_altitudeareas = tuple(a for a in geoms.altitudeareas
+                                          if bbox.intersects(a.base.geom) or bbox.intersects(a.bottom.geom))
 
             # hide indoor and outdoor rooms if their access restriction was not unlocked
             add_walls = hybrid_union(tuple(area for access_restriction, area in geoms.restricted_spaces_indoors.items()
