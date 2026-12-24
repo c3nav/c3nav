@@ -31,13 +31,17 @@ class NocTwoPointLayerSchema(BaseModel):
     latlng1_nav: tuple[float, float]
     latlng2_noc: tuple[float, float]
     latlng2_nav: tuple[float, float]
+    rotate: float | int | None = None
 
     @cached_property
     def to_transform(self) -> NocTransformLayerSchema:
         diff_noc = np.array(deg2pos(*self.latlng1_noc)) - np.array(deg2pos(*self.latlng2_noc))
         diff_nav = np.array(self.latlng1_nav) - np.array(self.latlng2_nav)
         scale = np.linalg.norm(diff_nav) / np.linalg.norm(diff_noc)
-        rotate = np.degrees(np.arctan2(*diff_noc)) - np.degrees(np.arctan2(*diff_nav))
+        rotate = (
+            np.degrees(np.arctan2(*diff_noc)) - np.degrees(np.arctan2(*diff_nav))
+            if self.rotate is None else self.rotate
+        )
         offset = np.array(self.latlng1_nav) - (np.array(deg2pos(*self.latlng1_noc)) * scale)
         return NocTransformLayerSchema(
             level_id=self.level_id,
