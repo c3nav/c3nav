@@ -5,6 +5,7 @@ import numpy as np
 from pydantic.main import BaseModel
 from pydantic.type_adapter import TypeAdapter
 from shapely import Point
+from shapely.affinity import scale, translate, rotate
 
 
 def deg2pos(lat_deg, lon_deg):
@@ -17,10 +18,11 @@ def deg2pos(lat_deg, lon_deg):
 class NocTransformLayerSchema(BaseModel):
     level_id: int
     scale: float | int
-    offset: tuple[float, float] | int
+    rotate: float | int
+    offset: tuple[float, float]
 
     def convert(self, lat, lng) -> Point:
-        return Point(*reversed(tuple(np.array(deg2pos(lat, lng)) * self.scale + np.array(self.offset))))
+        return rotate(translate(scale(Point(lng, lat), self.scale), *self.offset), self.rotate, self.offset)
 
 
 class NocTwoPointLayerSchema(BaseModel):
@@ -35,11 +37,13 @@ class NocTwoPointLayerSchema(BaseModel):
         diff_noc = np.array(deg2pos(*self.latlng1_noc)) - np.array(deg2pos(*self.latlng2_noc))
         diff_nav = np.array(self.latlng1_nav) - np.array(self.latlng2_nav)
         scale = np.linalg.norm(diff_nav) / np.linalg.norm(diff_noc)
+        rotate = np.degrees(np.arctan2(*diff_noc)) - np.degrees(np.arctan2(*diff_nav))
         offset = np.array(self.latlng1_nav) - (np.array(deg2pos(*self.latlng1_noc)) * scale)
         return NocTransformLayerSchema(
             level_id=self.level_id,
             scale=scale,
-            offset=tuple(offset),
+            rotate=rotate,
+            offset=tuple(offset[::-1]),
         )
 
     def convert(self, lat, lng) -> Point:
