@@ -147,6 +147,8 @@ class TileServer:
             logger.error('Cache package parsing failed: %s' % e)
             return False
 
+        old_cache_package_filename = self.cache_package_filename
+
         try:
             self.cache_package_filename = os.path.join(
                 self.data_dir,
@@ -156,6 +158,11 @@ class TileServer:
                 pickle.dump(self.cache_package, f)
             cache.set('cache_package_filename', self.cache_package_filename)
             cache.set('cache_package_last_successful_check', time.time())
+            if old_cache_package_filename:
+                try:
+                    os.remove(old_cache_package_filename)
+                except Exception as e:
+                    logger.error('Failed to remove old cache package file: %s' % e)
         except Exception as e:
             self.cache_package_etag = None
             logger.error('Saving pickled package failed: %s' % e)
