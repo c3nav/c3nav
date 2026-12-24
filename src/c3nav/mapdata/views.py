@@ -424,7 +424,7 @@ def tile(request, level, zoom, x, y, theme, ext: Union[Literal["png"], Literal["
         tile_file = tile_directory / f'{theme_key}.{ext}'
 
         # get tile cache last update
-        tile_cache_update_cache_key = 'mapdata:tile-cache-update:%d-%d-%d-%d' % (level, zoom, x, y)
+        tile_cache_update_cache_key = f'mapdata:tile-cache-update:{level}-{zoom}-{x}-{y}-{access_cache_key}'
         tile_cache_update = cache.get(tile_cache_update_cache_key, None)
         if tile_cache_update is None:
             try:
