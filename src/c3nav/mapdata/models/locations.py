@@ -121,11 +121,15 @@ class Location(LocationSlug, AccessRestrictionMixin, TitledMixin, models.Model):
     def details_display(self, **kwargs):
         result = super().details_display(**kwargs)
         result['display'].extend([
-            (_('searchable'), _('Yes') if self.can_search else _('No')),
-            (_('can describe'), _('Yes') if self.can_describe else _('No')),
+            (_('searchable'), _('yes') if self.can_search else _('no')),
+            (_('can describe'), _('yes') if self.can_describe else _('no')),
             (_('icon'), self.effective_icon),
         ])
-
+        if settings.IS_THIS:
+            is_this = any((settings.IS_THIS_LOCATION in a) for a in (getattr(self, "space", self).titles.values()))
+            result["display"].extend([
+                (_('Is this %s?') % settings.IS_THIS, _('definitively') if is_this else _('hopefully')),
+            ])
         if self.external_url:
             result['external_url'] = {
                 'title': self.external_url_label or _('Open external URL'),

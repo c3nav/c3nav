@@ -103,6 +103,7 @@ RANDOM_LOCATION_GROUPS = config.getlist('c3nav', 'random_location_groups', fallb
 if RANDOM_LOCATION_GROUPS:
     RANDOM_LOCATION_GROUPS = tuple(int(i) for i in RANDOM_LOCATION_GROUPS)
 DISTANCE_FROM_LOCATION = config.getint('c3nav', 'distance_from_location', fallback=None)
+IS_THIS = config.get('c3nav', 'is_this', fallback=None)
 
 SECRET_KEY = config.get('django', 'secret', fallback=None)
 if not SECRET_KEY:

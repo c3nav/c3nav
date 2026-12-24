@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2025-12-26 17:00+0100\n"
-"PO-Revision-Date: 2025-12-26 17:04+0100\n"
+"POT-Creation-Date: 2026-12-24 16:39+0100\n"
+"PO-Revision-Date: 2026-12-24 16:51+0100\n"
 "Last-Translator: Laura Klünder <laura@codingcatgirl.de>\n"
 "Language-Team: \n"
 "Language: de\n"
@@ -16,7 +16,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Generator: Poedit 3.8\n"
+"X-Generator: Poedit 3.10\n"
 
 #: c3nav/api/models.py c3nav/mapdata/models/locations.py
 msgid "name"
@@ -144,11 +144,11 @@ msgstr "kann weitergeben"
 msgid "UNLIMITED"
 msgstr "UNLIMITIERT"
 
-#: c3nav/control/forms.py
+#: c3nav/control/forms.py c3nav/mapdata/models/locations.py
 msgid "no"
 msgstr "nein"
 
-#: c3nav/control/forms.py
+#: c3nav/control/forms.py c3nav/mapdata/models/locations.py
 msgid "yes"
 msgstr "ja"
 
@@ -549,7 +549,7 @@ msgstr ""
 
 #: c3nav/control/templates/control/map_updates.html
 #: c3nav/control/templates/control/user.html
-#: c3nav/mapdata/models/geometry/level.py c3nav/mapdata/models/locations.py
+#: c3nav/mapdata/models/geometry/level.py
 msgid "Yes"
 msgstr "Ja"
 
@@ -1988,28 +1988,6 @@ msgstr "Höhenbereich"
 msgid "Altitude Areas"
 msgstr "Höhenbereiche"
 
-#: c3nav/mapdata/models/geometry/level.py
-#, python-format
-msgid ""
-"AltitudeMarker #%(marker_id)d in Space #%(space_id)d on Level "
-"%(level_label)s is not placed in an accessible area"
-msgstr ""
-"Höhenmarker #%(marker_id)d in Raum #%(space_id)d auf Etage %(level_label)s "
-"ist nicht in einem begehbaren Bereich platziert"
-
-#: c3nav/mapdata/models/geometry/level.py
-#, python-format
-msgid "%d altitude areas built."
-msgstr "%d Höhenbereiche gebaut."
-
-#: c3nav/mapdata/models/geometry/level.py
-#, python-format
-msgid ""
-"%(num_modified)d modified, %(num_deleted)d deleted, %(num_created)d created."
-msgstr ""
-"%(num_modified)d geändert, %(num_deleted)d entfernt, %(num_created)d "
-"erstellt."
-
 #: c3nav/mapdata/models/geometry/space.py
 msgid "space"
 msgstr "Raum"
@@ -2428,6 +2406,19 @@ msgstr "externe URL"
 #: c3nav/mapdata/models/locations.py
 msgid "searchable"
 msgstr "suchbar"
+
+#: c3nav/mapdata/models/locations.py
+#, python-format
+msgid "Is this %s?"
+msgstr "Is das %s?"
+
+#: c3nav/mapdata/models/locations.py
+msgid "definitively"
+msgstr "definitiv"
+
+#: c3nav/mapdata/models/locations.py
+msgid "hopefully"
+msgstr "hoffentlich"
 
 #: c3nav/mapdata/models/locations.py
 msgid "Open external URL"
