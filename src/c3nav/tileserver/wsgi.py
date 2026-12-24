@@ -209,7 +209,8 @@ class TileServer:
                                   ('Content-Type', f'image/{ext}'),
                                   ('Content-Length', str(len(data))),
                                   ('Cache-Control', 'no-cache'),
-                                  ('ETag', etag)])
+                                  ('ETag', etag),
+                                  *headers, ])
         return [data]
 
     def liveness_check_response(self, start_response):
