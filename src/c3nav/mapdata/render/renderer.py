@@ -70,6 +70,8 @@ class MapRenderer:
             if not bbox.intersects(geoms.affected_area):
                 continue
 
+            visible_altitudeareas = tuple(a for a in geoms.altitudeareas if bbox.intersects(a.geom))
+
             # hide indoor and outdoor rooms if their access restriction was not unlocked
             add_walls = hybrid_union(tuple(area for access_restriction, area in geoms.restricted_spaces_indoors.items()
                                            if access_restriction not in access_permissions))
@@ -83,7 +85,7 @@ class MapRenderer:
                 engine.add_geometry(geoms.walls_bottom.fit(scale=geoms.min_altitude-min_altitude,
                                                            offset=min_altitude-int(0.7*1000)),
                                     fill=FillAttribs(color_manager.wall_fill), category='walls')
-                for i, altitudearea in enumerate(geoms.altitudeareas):
+                for i, altitudearea in visible_altitudeareas:
                     base = altitudearea.base.difference(crop_areas)
                     bottom = altitudearea.bottom.difference(crop_areas)
                     engine.add_geometry(base, fill=FillAttribs(color_manager.ground_fill), category='ground', item=i)
@@ -93,7 +95,7 @@ class MapRenderer:
 
             # render altitude areas in default ground color and add ground colors to each one afterwards
             # shadows are directly calculated and added by the engine
-            for i, altitudearea in enumerate(geoms.altitudeareas):
+            for i, altitudearea in visible_altitudeareas:
                 geometry = altitudearea.geometry.difference(crop_areas)
                 if not_full_levels:
                     geometry = geometry.filter(bottom=False)
@@ -112,7 +114,7 @@ class MapRenderer:
                                             category='ground_%s' % hexcolor, item=j)
 
             # add obstacles after everything related to ground for the nice right order
-            for i, altitudearea in enumerate(geoms.altitudeareas):
+            for i, altitudearea in visible_altitudeareas:
                 for height, height_obstacles in altitudearea.obstacles.items():
                     for color, color_obstacles in height_obstacles.items():
                         for obstacle in color_obstacles:
