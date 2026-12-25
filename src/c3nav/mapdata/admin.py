@@ -41,7 +41,7 @@ class AutoBeaconMeasurementAdmin(admin.ModelAdmin):
 @admin.register(BeaconMeasurement)
 class BeaconMeasurementAdmin(admin.ModelAdmin):
     list_display = ("__str__", "actual", "located", "analysis")
-    fields = ("id", "space", "data", "actual", "located", "analysis")
+    fields = ("space", "data", "actual", "located", "analysis")
     readonly_fields = ("located", "actual", "analysis", "data")
     list_per_page = 10
 
