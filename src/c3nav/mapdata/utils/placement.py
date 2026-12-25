@@ -22,11 +22,11 @@ class PointPlacementHelper:
                             drop_down_through_holes=True):
         # determine space
         restricted_spaces = restrictions.spaces if restrictions else ()
-        possible_spaces = [space for space in self.spaces_for_level[level_id]
+        possible_spaces = [space for space in self.spaces_for_level.get(level_id, ())
                            if space.pk not in restricted_spaces and space.geometry.intersects(point)]
 
         if not possible_spaces:
-            possible_spaces = [space for space in self.spaces_for_level[level_id]
+            possible_spaces = [space for space in self.spaces_for_level.get(level_id, ())
                                if (space.pk not in restricted_spaces
                                    and distance(unwrap_geom(space.geometry), point) < max_space_distance)]
             if len(possible_spaces) == 1:
