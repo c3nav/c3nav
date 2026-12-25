@@ -23,7 +23,7 @@ class NocTransformLayerSchema(BaseModel):
 
     def convert(self, lat, lng) -> Point:
         return rotate(translate(
-            scale(Point(lng, lat), xfact=self.scale, yfact=self.scale, origin=(0, 0)),
+            scale(Point(*reversed(deg2pos(lat, lng))), xfact=self.scale, yfact=self.scale, origin=(0, 0)),
         *self.offset), self.rotate, self.offset)
 
 
