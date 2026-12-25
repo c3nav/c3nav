@@ -4,6 +4,8 @@ import math
 import operator
 import pickle
 from collections import Counter, defaultdict
+from contextlib import suppress
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import cached_property, reduce
@@ -591,19 +593,22 @@ class Locator:
     def load_nocache(cls, update):
         return pickle.load(open(cls.build_filename(update), 'rb'))
 
-    cached = LocalContext()
-
     class NoUpdate:
         pass
+
+    cached = (NoUpdate, None)
 
     @classmethod
     def load(cls) -> Self:
         from c3nav.mapdata.models import MapUpdate
         update = MapUpdate.last_processed_update()
-        if getattr(cls.cached, 'update', cls.NoUpdate) != update:
-            cls.cached.update = update
-            cls.cached.data = cls.load_nocache(update)
-        return cls.cached.data
+        with suppress(LookupError):
+            cached_update, cached_data = cls.cached
+            if update == cached_update:
+                return cached_data
+        cached_data = cls.load_nocache(update)
+        cls.cached = (update, cached_data)
+        return cached_data
 
     def convert_raw_scan_data(self, raw_scan_data: list[LocateWifiPeerSchema]) -> ScanData:
         return self.convert_wifi_scan(raw_scan_data, create_peers=False)

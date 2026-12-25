@@ -2,6 +2,8 @@ import logging
 import operator
 import pickle
 from collections import deque, namedtuple
+from contextlib import suppress
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import reduce
 from itertools import chain
@@ -336,23 +338,26 @@ class Router:
     @classmethod
     def load_nocache(cls, update):
         router = pickle.load(open(cls.build_filename(update), 'rb'))
+        print("loading")
         router.build_indexes()
         return router
 
-
-    cached = LocalContext()
-
     class NoUpdate:
         pass
+
+    cached = (NoUpdate, None)
 
     @classmethod
     def load(cls):
         from c3nav.mapdata.models import MapUpdate
         update = MapUpdate.last_processed_update()
-        if getattr(cls.cached, 'update', cls.NoUpdate) != update:
-            cls.cached.update = update
-            cls.cached.data = cls.load_nocache(update)
-        return cls.cached.data
+        with suppress(LookupError):
+            cached_update, cached_data = cls.cached
+            if update == cached_update:
+                return cached_data
+        cached_data = cls.load_nocache(update)
+        cls.cached = (update, cached_data)
+        return cached_data
 
     def get_locations(self, location: Location, restrictions) -> "RouterLocation":
         locations = ()
