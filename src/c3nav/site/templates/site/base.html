@@ -159,7 +159,7 @@
     </script>
     {% endif %}
 </head>
-<body data-user-data="{{ user_data_json }}">
+<body data-user-data="{{ user_data_json }}" data-theme="{{ active_theme.identifier }}">
 {% if not embed and not request.mobileclient %}
     <header>
         <h1>{% if header_logo_anim %}<canvas id="c3nav-logo-canvas"></canvas>{% endif %}<a href="{% block header_title_url %}/{% endblock %}" id="header-logo-link">

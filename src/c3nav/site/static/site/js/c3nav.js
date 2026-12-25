@@ -1912,6 +1912,8 @@ c3nav = {
         document.querySelector('#theme-color-meta-dark').content = theme.theme_color_dark;
         document.querySelector('#theme-color-meta-light').content = theme.theme_color_light;
 
+        document.body.dataset.theme = theme.identifier;
+
         c3nav.create_icons();
 
         c3nav._levelControl.setTheme(id);

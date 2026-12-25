@@ -57,6 +57,8 @@ class Theme(TitledMixin, models.Model):
     color_obstacles_default_border = models.CharField(max_length=32, blank=True,
                                                       verbose_name=_('default border color for obstacles'))
 
+    identifier = models.CharField(max_length=32, blank=True)
+
     last_updated = models.DateTimeField(auto_now=True)
 
     def css_vars(self):

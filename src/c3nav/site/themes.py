@@ -84,6 +84,7 @@ def make_themes(theme_models):
             'theme_color_light': theme.color_css_header_background,
             'randomize_primary_color': theme.randomize_primary_color,
             'primary_color': primary_color,
+            'identifier': theme.identifier,
         }
         if theme.icon_path:
             themes[theme.pk]['icon_path'] = theme.icon_path
