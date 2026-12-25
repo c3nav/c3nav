@@ -126,7 +126,7 @@ class Location(LocationSlug, AccessRestrictionMixin, TitledMixin, models.Model):
             (_('icon'), self.effective_icon),
         ])
         if settings.IS_THIS:
-            is_this = any((settings.IS_THIS_LOCATION in a) for a in (getattr(self, "space", self).titles.values()))
+            is_this = any((settings.IS_THIS in a) for a in (getattr(self, "space", self).titles.values()))
             result["display"].extend([
                 (_('Is this %s?') % settings.IS_THIS, _('definitively') if is_this else _('hopefully')),
             ])
