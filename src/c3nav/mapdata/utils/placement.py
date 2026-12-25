@@ -76,7 +76,7 @@ class PointPlacementHelper:
                 print(f"NOTE: {name} is in a hole, looking lower...")
 
             # find a lower space
-            possible_spaces = [space for space in self.spaces_for_level[lower_level]
+            possible_spaces = [space for space in self.spaces_for_level.get(lower_level, ())
                                if space.pk not in restricted_spaces and space.geometry.intersects(point)]
             if possible_spaces:
                 new_space = possible_spaces[0]
