@@ -1,0 +1,323 @@
+body[data-theme="40c3-light"], body[data-theme="40c3-dark"] {
+  --color-40c3-green: #75B54B;
+  --color-40c3-cyan: #13AEA3;
+  --color-40c3-blue: #999FCD;
+  --color-40c3-violet: #B78FBF;
+  --color-40c3-pink: #EB5D9D;
+  --color-40c3-red: #EB6F83;
+  --color-40c3-orange: #F28931;
+  --color-40c3-yellow: #FAB93E;
+  --color-40c3-green-light: #7EAE83;
+  --color-40c3-green-dark: #3B5831;
+  --color-40c3-brown-light: #B69D93;
+  --color-40c3-brown-dark: #584744;
+  --color-40c3-light: #DFEED5;
+  --color-40c3-dark: #031202;
+
+
+  --color-theme-1: var(--color-40c3-cyan);
+  --color-theme-2: var(--color-40c3-blue);
+  --color-theme-3: var(--color-40c3-violet);
+  --color-theme-4: var(--color-40c3-pink);
+  --color-theme-5: var(--color-40c3-red);
+  --color-theme-6: var(--color-40c3-orange);
+
+  --color-primary: var(--color-40c3-green);
+  --color-header-background: var(--color-40c3-dark);
+  --color-helptext: var(--color-40c3-green);
+  --color-modal: var(--color-far);
+  --color-placeholder: var(--color-near);
+  --color-grid-lines: var(--color-near);
+
+
+  --color-modal-border: var(--color-modal);
+
+  --color-control-border: var(--color-theme-6);
+  --color-control-background-hover: var(--color-control-border);
+  --color-control-hover: var(--color-control-background);
+  --color-button: var(--color-foreground);
+  --color-button-border-hover: var(--color-primary);
+  --color-button-hover: var(--color-primary);
+  --shadow-size: 0;
+
+  --border-radius: 0;
+  --border-radius-small: 0;
+  --border-radius-leaflet-control: 0;
+
+  font-family: Hack, sans-serif;
+
+  #sidebar section:not(:empty) {
+    border: 3px solid var(--color-sidebar-border);
+    border-top: none;
+    box-shadow: none;
+  }
+
+  #sidebar section > div {
+    border-top-width: var(--sidebar-border-width);
+  }
+
+  .locationinput:not(.selected) .icon {
+      color: var(--color-foreground);
+  }
+
+  .location-popup {
+    .leaflet-popup-content {
+      .buttons {
+        border-top-width: 3px;
+      }
+    }
+  }
+
+
+  .leaflet-bar, .leaflet-touch .leaflet-bar, .leaflet-control-expanding, .leaflet-control-overlays {
+    border: 3px solid var(--color-control-border);
+  }
+
+  #modal-content {
+    border: 3px solid var(--color-modal-border);
+  }
+
+  ul.messages li {
+    padding: 2.0rem;
+    border-radius: 0;
+    border: none;
+  }
+
+  ul.messages li.alert-info {
+    --message-color-fg: var(--color-black);
+    --message-color-bg: var(--color-blue);
+  }
+
+  ul.messages li.alert-success {
+    --message-color-fg: var(--color-black);
+    --message-color-bg: var(--color-green);
+  }
+
+  ul.messages li.alert-warning {
+    --message-color-fg: var(--color-black);
+    --message-color-bg: var(--color-orange);
+  }
+
+  ul.messages li.alert-danger {
+    --message-color-fg: var(--color-black);
+    --message-color-bg: var(--color-red);
+  }
+
+  #sidebar #search {
+    --color-primary: var(--color-theme-1);
+    --color-sidebar-border: var(--color-theme-1);
+  }
+
+  #autocomplete {
+    --color-primary: var(--color-theme-2);
+    --color-sidebar-border: var(--color-theme-2);
+  }
+
+  #autocomplete .location {
+    color: var(--color-foreground);
+    --color-icon: var(--color-foreground);
+    --color-focus: var(--color-foreground);
+
+    &.focus {
+      color: var(--color-foreground);
+      background-color: var(--color-background);
+
+      > span {
+        font-weight: bold;
+        text-decoration: underline;
+      }
+    }
+  }
+
+  #location-details {
+    --color-primary: var(--color-theme-3);
+    --color-sidebar-border: var(--color-theme-3);
+  }
+
+  #route-options {
+    --color-sidebar-border: var(--color-theme-4);
+    --color-primary: var(--color-theme-4);
+  }
+
+  #route-details {
+    --color-sidebar-border: var(--color-theme-5);
+    --color-primary: var(--color-theme-5);
+  }
+
+  a {
+    color: var(--color-primary);
+
+    &:hover {
+      color: var(--color-primary);
+      text-decoration: underline;
+    }
+  }
+
+  #sidebar .details-head {
+    --color-background: var(--color-primary);
+    --color-foreground: var(--color-initial);
+    --color-button: var(--color-initial);
+
+    color: var(--color-foreground);
+
+    h2 {
+      font-family: 'jersey 10', sans-serif;
+      letter-spacing: 5%;
+      font-size: 2.5em;
+      text-transform: uppercase;
+      line-height: 0.8;
+    }
+  }
+
+  button:not(.material-symbols), .button:not(.material-symbols) {
+    border-radius: 0;
+    height: min-content;
+    background-color: var(--color-primary);
+    border: 3px solid var(--color-primary);
+    color: var(--color-initial);
+    font-family: Hack, sans-serif;
+    font-size: 0.8em;
+    line-height: 0.8;
+    padding: 10px 20px;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: none;
+      background-color: var(--color-initial);
+      color: var(--color-primary);
+    }
+
+    &:active {
+      background-color: var(--color-initial);
+      color: var(--color-primary);
+    }
+  }
+
+  .locationinput button {
+    background: none;
+    color: var(--color-foreground);
+  }
+
+
+  .leaflet-touch .leaflet-bar a:last-child {
+    border-radius: 0 !important;
+  }
+
+  hr {
+    border-top: 0.1rem solid var(--color-foreground);
+  }
+
+  #modal {
+    --color-border: var(--color-modal);
+
+    hr {
+      border-top-color: var(--color-modal);
+    }
+
+    #modal-header > * {
+      background: var(--color-modal);
+      padding: 14px 24px;
+      color: var(--color-initial);
+      font-family: 'jersey 10', sans-serif;
+      font-size: 2.5em;
+      line-height: 0.8;
+      letter-spacing: 5%;
+      text-transform: uppercase;
+    }
+
+    form.sso {
+      display: none;
+    }
+
+
+    #modal-content {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+
+      > #modal-content-inner {
+        overflow: auto;
+        overscroll-behavior: contain;
+      }
+    }
+  }
+
+  .leaflet-popup-content-wrapper {
+    border: 3px solid var(--color-primary);
+
+    --color-border: var(--color-primary);
+
+    .buttons {
+      height: max-content;
+      overflow: hidden;
+
+      > :not(:first-child) {
+        border-left: 3px solid var(--color-border);
+      }
+    }
+
+    .button, button {
+      background-color: var(--color-initial);
+      color: var(--color-primary);
+
+      &:hover {
+        background-color: var(--color-primary);
+        color: var(--color-initial);
+      }
+    }
+
+  }
+
+  .leaflet-popup-tip {
+    background-color: var(--color-primary);
+  }
+
+
+  input[type="email"], input[type="number"], input[type="password"], input[type="search"], input[type="tel"], input[type="text"], input[type="url"], textarea, select {
+    border: 3px solid var(--color-border) !important;
+    border-radius: 0 !important;
+  }
+
+
+  #search input {
+    border: none;
+  }
+
+  button.close, button#close-modal {
+    color: var(--color-initial);
+
+    &:hover {
+      color: var(--color-secondary) !important;
+    }
+  }
+
+  #sidebar .button-clear {
+    border: none !important;
+  }
+
+  #search .button-clear {
+    &:hover {
+      color: var(--color-primary);
+    }
+  }
+
+  //#search .button-clear {
+  //  color: var(--color-initial);
+  //
+  //  &:hover {
+  //    color: var(--color-primary) !important;
+  //  }
+  //}
+
+  #header-logo-link {
+    font-family: 'jersey 10', sans-serif;
+    font-size: 60px;
+    text-transform: uppercase;
+    letter-spacing: 5%;
+
+    &:hover {
+      text-decoration: none;
+    }
+  }
+
+}

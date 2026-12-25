@@ -3952,6 +3952,8 @@ class DataOverlay {
     }
 }
 
+
+/// 40c3 color randomization
 (function() {
     const colors = ['cyan', 'blue', 'violet', 'pink', 'red', 'orange'].map(color => ({ color, sort: Math.random() }))
     .sort((a, b) => a.sort - b.sort)
@@ -3961,12 +3963,12 @@ class DataOverlay {
     const themeStyle = document.createElement('style');
     themeStyle.textContent = `
     :root {
-        --color-theme-1: var(--color-${colors[0]});
-        --color-theme-2: var(--color-${colors[1]});
-        --color-theme-3: var(--color-${colors[2]});
-        --color-theme-4: var(--color-${colors[3]});
-        --color-theme-5: var(--color-${colors[4]});
-        --color-theme-6: var(--color-${colors[5]});
+        --color-theme-1: var(--color-40c3-${colors[0]});
+        --color-theme-2: var(--color-40c3-${colors[1]});
+        --color-theme-3: var(--color-40c3-${colors[2]});
+        --color-theme-4: var(--color-40c3-${colors[3]});
+        --color-theme-5: var(--color-40c3-${colors[4]});
+        --color-theme-6: var(--color-40c3-${colors[5]});
     }
     `
 
