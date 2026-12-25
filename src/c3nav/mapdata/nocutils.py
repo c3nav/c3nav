@@ -20,11 +20,13 @@ class NocTransformLayerSchema(BaseModel):
     scale: float | int
     rotate: float | int
     offset: tuple[float, float]
+    origin: tuple[float, float] = (0, 0)
 
     def convert(self, lat, lng) -> Point:
-        return rotate(translate(
-            scale(Point(*reversed(deg2pos(lat, lng))), xfact=self.scale, yfact=self.scale, origin=(0, 0)),
-        *self.offset), self.rotate, self.offset)
+        return rotate(scale(
+            translate(Point(*reversed(deg2pos(lat, lng))), *self.offset),
+            xfact=self.scale, yfact=self.scale, origin=self.origin
+        ), self.rotate, self.origin)
 
 
 class NocTwoPointLayerSchema(BaseModel):
@@ -41,15 +43,16 @@ class NocTwoPointLayerSchema(BaseModel):
         diff_nav = np.array(self.latlng1_nav) - np.array(self.latlng2_nav)
         scale = np.linalg.norm(diff_nav) / np.linalg.norm(diff_noc)
         rotate = (
-            np.degrees(np.arctan2(*diff_noc)) - np.degrees(np.arctan2(*diff_nav))
+            np.degrees(np.arctan2(*diff_nav)) - np.degrees(np.arctan2(*diff_noc))
             if self.rotate is None else self.rotate
         )
-        offset = np.array(self.latlng1_nav) - (np.array(deg2pos(*self.latlng1_noc)) * scale)
+        offset = np.array(self.latlng1_nav) - np.array(deg2pos(*self.latlng1_noc))
         return NocTransformLayerSchema(
             level_id=self.level_id,
             scale=scale,
             rotate=rotate,
             offset=tuple(offset[::-1]),
+            origin=tuple(self.latlng1_nav[::-1]),
         )
 
     def convert(self, lat, lng) -> Point:
