@@ -11,7 +11,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, UserCreationForm
 from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist, SuspiciousOperation, ValidationError
-from django.core.paginator import Paginator
+from django.core.paginator import Paginator, EmptyPage
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, QueryDict
@@ -732,7 +732,10 @@ def report_list(request, filter):
         queryset = queryset.filter(open=True)
 
     paginator = Paginator(queryset, 20)
-    reports = paginator.page(page)
+    try:
+        reports = paginator.page(page)
+    except EmptyPage:
+        reports = []
 
     return render(request, 'site/report_list.html', {
         'filter': filter,
