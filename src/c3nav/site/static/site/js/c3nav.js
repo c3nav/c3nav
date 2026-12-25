@@ -2541,9 +2541,13 @@ c3nav = {
                 peer.rssi = peer.level;
                 delete peer.level;
             }
+
             if (peer.rtt) {
                 peer.distance = peer.rtt.distance_mm / 1000;
                 peer.distance_sd = peer.rtt.distance_std_dev_mm / 1000;
+                peer.ranging_attempts = peer.rtt.num_attempted_measurements ?? null;
+                peer.ranging_successes = peer.rtt.num_successful_measurements ?? null;
+                peer.ranging_bandwidth = peer.rtt.measurement_bandwidth ?? null;
                 delete peer.rtt;
             }
             if (peer.ap_name) {

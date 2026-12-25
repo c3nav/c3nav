@@ -84,6 +84,16 @@ class LocateWifiPeerSchema(BaseSchema):
         title="information elements / vendor data",
         description="if available",
     )
+    scan_timestamp: int | float | None = APIField(
+        default=None,
+        title="timestamp of this scan measurement",
+        description="unix timestamp of when the non-ranging data was measured, in seconds. redundant if using moved_since.",
+    )
+    ranging_timestamp: int | float | None = APIField(
+        default=None,
+        title="timestamp of this measurement",
+        description="unix timestamp of when the ranging data was measured, in seconds. redundant if using moved_since.",
+    )
     moved_since: int | float | None = APIField(
         default=None,
         title="meters moved since measurement",
@@ -92,6 +102,32 @@ class LocateWifiPeerSchema(BaseSchema):
                     "the measurement was taken] × 1.5. (for a maximum movement speed of 5.4km/h). "
                     "If available to you, you can use accelerometer data to estimate this more precisely or "
                     "determine whether movement occured at all.",
+    )
+    ranging_bandwidth: Union[
+        int,
+        Annotated[None, APIField(title="null", description="bandwidth not supplied")]
+    ] = APIField(
+        default=None,
+        title="measurement bandwidth",
+        description="as specified by https://developer.android.com/reference/kotlin/android/net/wifi/rtt/RangingResult",
+        example=0
+    )
+    ranging_attempts: Union[
+        int,
+        Annotated[None, APIField(title="null", description="not supplied")]
+    ] = APIField(
+        default=None,
+        title="number of ranging attempts",
+        description="as specified by https://developer.android.com/reference/kotlin/android/net/wifi/rtt/RangingResult",
+        example=10
+    )
+    ranging_successes: Union[
+        int,
+        Annotated[None, APIField(title="null", description="not supplied")]
+    ] = APIField(
+        default=None,
+        title="number of successful ranging attempts",
+        example=9
     )
 
 

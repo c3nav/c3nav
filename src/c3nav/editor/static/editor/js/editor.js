@@ -1631,12 +1631,15 @@ editor = {
             // App version < 4.2.4 use level instead fo rssi
             if (item.level !== undefined) {
                 item.rssi = item.level;
-                delete item.level
+                delete item.level;
             }
 
             if (item.rtt !== undefined) {
                 item.distance = item.rtt.distance_mm / 1000;
                 item.distance_sd = item.rtt.distance_std_dev_mm / 1000;
+                item.ranging_attempts = item.rtt.num_attempted_measurements ?? null;
+                item.ranging_successes = item.rtt.num_successful_measurements ?? null;
+                item.ranging_bandwidth = item.rtt.measurement_bandwidth ?? null;
                 delete item.rtt;
             }
 
