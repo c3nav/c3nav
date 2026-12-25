@@ -84,23 +84,23 @@ body[data-theme="40c3-light"], body[data-theme="40c3-dark"] {
   }
 
   ul.messages li.alert-info {
-    --message-color-fg: var(--color-black);
-    --message-color-bg: var(--color-blue);
+    --message-color-fg: var(--color-40c3-black);
+    --message-color-bg: var(--color-40c3-blue);
   }
 
   ul.messages li.alert-success {
-    --message-color-fg: var(--color-black);
-    --message-color-bg: var(--color-green);
+    --message-color-fg: var(--color-40c3-black);
+    --message-color-bg: var(--color-40c3-green);
   }
 
   ul.messages li.alert-warning {
-    --message-color-fg: var(--color-black);
-    --message-color-bg: var(--color-orange);
+    --message-color-fg: var(--color-40c3-black);
+    --message-color-bg: var(--color-40c3-orange);
   }
 
   ul.messages li.alert-danger {
-    --message-color-fg: var(--color-black);
-    --message-color-bg: var(--color-red);
+    --message-color-fg: var(--color-40c3-black);
+    --message-color-bg: var(--color-40c3-red);
   }
 
   #sidebar #search {
