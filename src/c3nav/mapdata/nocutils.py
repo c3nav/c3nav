@@ -22,7 +22,9 @@ class NocTransformLayerSchema(BaseModel):
     offset: tuple[float, float]
 
     def convert(self, lat, lng) -> Point:
-        return rotate(translate(scale(Point(lng, lat), self.scale), *self.offset), self.rotate, self.offset)
+        return rotate(translate(
+            scale(Point(lng, lat), xfact=self.scale, yfact=self.scale, origin=(0, 0)),
+        *self.offset), self.rotate, self.offset)
 
 
 class NocTwoPointLayerSchema(BaseModel):
