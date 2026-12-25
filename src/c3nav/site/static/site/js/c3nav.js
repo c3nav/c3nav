@@ -1523,6 +1523,15 @@ c3nav = {
         $modal.toggleClass('loading', !content);
         $modal.toggleClass('no-close', no_close);
         $content.html(content || '<div class="loader"></div>');
+
+        const $headerContainer = $modal.find('#modal-header');
+        $headerContainer.empty();
+
+        const $header = $content.find('h2, h3').first();
+        if ($header.length) {
+            $headerContainer.append($header);
+        }
+
         if ($content.find('[name=look_for_ap]').length) {
             $content.find('button[type=submit]').hide();
             if (!window.mobileclient) {
