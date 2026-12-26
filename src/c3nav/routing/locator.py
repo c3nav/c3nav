@@ -1050,6 +1050,7 @@ class Locator:
         np_peer_ids = np_peer_ids[remaining_indices]
         relevant_xyz = relevant_xyz[remaining_indices]
 
+        """
         peer_space_distances = self.peer_space_distances[np_peer_ids, :, :]
         if restrictions and restrictions.spaces:
             space_ids = np.array(tuple(set(self.space_ids) - restrictions.spaces))
@@ -1082,6 +1083,7 @@ class Locator:
         peer_spaces_diff_from_contained = peer_space_distances[:, spaces_in_range, 1] - np_ranges.reshape((-1, 1))/100
         spaces_max_diff_from_contained = np.max(peer_spaces_diff_from_contained, axis=0)
         peer_spaces_contained = (peer_spaces_diff_from_contained <= 0)
+        """
 
         # only use the remaining indices
 
@@ -1112,7 +1114,7 @@ class Locator:
             np_ranges=np.hstack((relevant_xyz, np_ranges)),
             dimensions=3,
             xyz=cast(tuple[int, int, int], tuple(int(i) for i in avg*100)),
-            precision=10,
+            precision=10,  # todo: determine this for real
             space=None,
         )
 
