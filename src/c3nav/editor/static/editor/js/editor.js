@@ -263,6 +263,19 @@ editor = {
             const label = color_input.previousElementSibling;
             label.classList.add('theme-color-label');
             label.appendChild(infoElement);
+
+            if ('base' in colors) {
+                const copyBaseEl = document.createElement('button');
+                copyBaseEl.addEventListener('click', e => {
+                    e.preventDefault();
+                    color_input.value = colors.base;
+                })
+                copyBaseEl.textContent = 'copy base';
+                copyBaseEl.className = 'btn btn-default btn-xs pull-right';
+                copyBaseEl.style.marginRight = '10px';
+                label.appendChild(copyBaseEl);
+            }
+
         }
     },
 
