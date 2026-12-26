@@ -557,7 +557,6 @@ class Locator:
         ) for peer_space_id, peer_point in (
             (peer.space_id, Point(peer.xyz)) for peer in self.peers[:len(self.xyz)]
         ))) / 100
-        print("distances", distances, np.max(distances))
         distances[:, :, 1] += 1
         distances[distances>255] = 255
         self.peer_space_distances = distances.astype(np.uint8)
