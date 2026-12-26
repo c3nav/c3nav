@@ -765,7 +765,7 @@ class RouterSpace(BaseRouterProxy[Space]):
             min(abs(z-point.z) for z in chain.from_iterable(
                 (z, z+height) for z in (
                     (int(altitudearea.altitude * 100),)
-                    if altitudearea.altitude else
+                    if altitudearea.altitude is not None else
                     (int(p.altitude*100) for p in altitudearea.points)
                 )
             ))
@@ -787,7 +787,7 @@ class RouterSpace(BaseRouterProxy[Space]):
             max(abs(z - point.z) for z in chain.from_iterable(
                 (z, z + height) for z in (
                     (int(altitudearea.altitude * 100),)
-                    if altitudearea.altitude else
+                    if altitudearea.altitude is not None else
                     (int(p.altitude * 100) for p in altitudearea.points)
                 )
             ))
