@@ -598,3 +598,20 @@ label.theme-color-label {
 .btn-default.btn-xs.pull-right:has(+ h3) {
     margin-top: 5px;
 }
+
+:root {
+    --color-40c3-green: #75B54B;
+    --color-40c3-cyan: #13AEA3;
+    --color-40c3-blue: #999FCD;
+    --color-40c3-violet: #B78FBF;
+    --color-40c3-pink: #EB5D9D;
+    --color-40c3-red: #EB6F83;
+    --color-40c3-orange: #F28931;
+    --color-40c3-yellow: #FAB93E;
+    --color-40c3-green-light: #7EAE83;
+    --color-40c3-green-dark: #3B5831;
+    --color-40c3-brown-light: #B69D93;
+    --color-40c3-brown-dark: #584744;
+    --color-40c3-light: #DFEED5;
+    --color-40c3-dark: #031202;
+}
