@@ -153,6 +153,7 @@ class Router:
                 for area in level.altitudeareas.all():
                     if not space.geometry_prep.intersects(unwrap_geom(area.geometry)):
                         continue
+                    this_accessible_area = accessible_geom.intersection(unwrap_geom(area.geometry))
                     for subgeom in assert_multipolygon(this_accessible_area):
                         if subgeom.is_empty:
                             continue
