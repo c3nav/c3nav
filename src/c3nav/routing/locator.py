@@ -131,11 +131,14 @@ class LocatorPeer:
 
     xyz: Optional[tuple[int, int, int]] = None
     space_id: Optional[int] = None
-    supports80211mc: bool = False
     seen_with: Counter = field(default_factory=Counter)
     seen_with_with: dict[int, Counter] = field(default_factory=lambda: defaultdict(Counter))
     line_of_sight_area: LineOfSightArea = None
     extended_line_of_sight_area: LineOfSightArea = None
+
+    @property
+    def supports80211mc(self) -> bool:
+        return any(d.supports80211mc for d in self.wifi_bssids.values())
 
     @cached_property
     def suggestion(self) -> RangePeerSchema | None:
@@ -287,7 +290,7 @@ class Locator:
         ranging_bssids: set[str] = set()
         for m in measurements:
             for item in chain.from_iterable(m.data.wifi):
-                if item.distance is not None:
+                if item.distance is not None or item.supports80211mc or item.ssid in settings.FORCE_RANGING_WIFI_SSIDS:
                     ranging_bssids.add(item.bssid.lower())
 
         self.space_to_real_space = {}

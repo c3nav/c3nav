@@ -667,6 +667,7 @@ BASE_THEME = {
 }
 
 WIFI_SSIDS = config.getlist('c3nav', 'wifi_ssids', fallback='')
+FORCE_RANGING_WIFI_SSIDS = config.getlist('c3nav', 'force_ranging_wifi_ssids', fallback='')
 
 
 # Projection
