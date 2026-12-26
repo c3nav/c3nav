@@ -319,12 +319,20 @@ body[data-theme="40c3-light"], body[data-theme="40c3-dark"] {
     background-image: none;
   }
 
-  .leaflet-control-container a {
+  .leaflet-control:not(.leaflet-control-attribution) a {
     text-decoration: none;
     color: var(--color-secondary);
     &:hover {
       text-decoration: none;
       color: var(--color-secondary);
+    }
+  }
+
+  .leaflet-control-attribution a {
+    color: var(--color-primary);
+    &:hover {
+      color: var(--color-primary);
+      text-decoration: underline;
     }
   }
 
