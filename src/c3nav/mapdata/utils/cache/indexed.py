@@ -132,6 +132,10 @@ class GeometryIndexed:
         maxx = min(maxx, self.x + width)
         maxy = min(maxy, self.y + height)
 
+        cells = np.zeros_like(self.data, dtype=bool)
+        if maxx < minx or maxy < miny:
+            return cells
+
         from shapely.creation import box
         from shapely import intersects
 
@@ -143,7 +147,6 @@ class GeometryIndexed:
         y0 = ys[:-1].reshape((-1, 1))
         y1 = ys[1:].reshape((-1, 1))
 
-        cells = np.zeros_like(self.data, dtype=bool)
         cells[miny-self.y:maxy-self.y, minx-self.x:maxx-self.x] = intersects(box(x0, y0, x1, y1), geometry)  # noqa
         return cells
 
