@@ -255,6 +255,7 @@ class Locator:
     space_to_real_space: dict[int, tuple[tuple[int, int], ...]] = field(default_factory=dict)
 
     space_ids: tuple[int, ...] = field(default=())
+    peer_pair_distances: NDArray = field(default_factory=(lambda: np.empty((0, 0))))
     peer_space_distances: NDArray = field(default_factory=(lambda: np.empty((0,0,0))))
 
     @cached_property
@@ -372,6 +373,13 @@ class Locator:
             self.peers[peer_id].space_id = beacon.space_id
             beacon_to_peer_ids[beacon.pk] = tuple(beacon_peer_ids)
         self.xyz = np.array(tuple(peer.xyz for peer in self.peers))
+
+        peer_pair_vectors = np.subtract(
+            self.xyz.reshape((1, -1, 3)),
+            self.xyz.reshape((-1, 1, 3)),
+        ).astype(np.float64)
+        peer_pair_distances_squared = np.sum(peer_pair_vectors ** 2, axis=2)
+        self.peer_pair_distances = np.sqrt(peer_pair_distances_squared)
 
         # assign beacons to real_spaces
         beacon_to_real_space = {}
