@@ -149,6 +149,7 @@ class Command(BaseCommand):
                         self.do_report(
                             prefix='hub:switch_type',
                             obj_id=str(item.id),
+                            obj=item,
                             report=Report(
                                 category="location-issue",
                                 title=f"importhub: change geometry type for {result.title}, is blocked",
