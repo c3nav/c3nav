@@ -168,6 +168,9 @@ class Router:
 
                         space.altitudeareas.append(area)
 
+                if not space.altitudeareas:
+                    print("Space", space.src, "has no altitudeareas, available:", tuple(level.altitudeareas.all()))
+
                 for node in space_nodes:
                     if node.altitude is not None:
                         continue
