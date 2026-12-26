@@ -81,7 +81,7 @@ class EditorFormBase(I18nModelFormMixin, ModelForm):
                 related = obstaclegroup_theme_colors.get(obstaclegroup.pk, None)
                 value = related.fill_color if related is not None else None
                 other_themes_colors = {
-                    o.title: o.fill_color
+                    str(o.theme.title): o.fill_color
                     for o in obstaclegroup.theme_colors.all()
                     if related is None or o.pk != related.pk
                 }

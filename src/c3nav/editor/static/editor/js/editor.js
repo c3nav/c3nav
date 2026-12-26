@@ -256,7 +256,7 @@ editor = {
                 const other_themes = JSON.parse(color_input.dataset.colorsOtherThemes);
                 colors = {...colors, ...other_themes};
             }
-            const titleStr = Object.entries(colors).map(([theme, color]) => `${theme}: ${color}`).join('&#10;');
+            const titleStr = Object.entries(colors).map(([theme, color]) => `${theme}: ${color}`).join(', ');
             if (!titleStr) continue;
             const infoElement = baseInfoElement.cloneNode(true);
             infoElement.title = titleStr;
