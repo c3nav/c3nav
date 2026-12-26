@@ -160,9 +160,10 @@ class Location(LocationSlug, AccessRestrictionMixin, TitledMixin, models.Model):
 
     def get_color_sorted(self, color_manager: 'ThemeColorManager') -> tuple[tuple, str] | None:
         # don't filter in the query here so prefetch_related works
+        related_name = self.__class__._meta.default_related_name.replace('dynamicl', 'dynamic_l')
         for group in self.groups.all():
             color = color_manager.locationgroup_fill_color(group)
-            if color and getattr(group.category, 'allow_'+self.__class__._meta.default_related_name.replace('dynamicl', 'dynamic_l')):
+            if color and getattr(group.category, 'allow_'+related_name):
                 return (0, group.category.priority, group.hierarchy, group.priority), color
         return None
 
@@ -204,9 +205,10 @@ class SpecificLocation(Location, models.Model):
         groups_by_category = {}
         for group in self.groups.all():
             groups_by_category.setdefault(group.category, []).append(group.pk)
+        related_name = self.__class__._meta.default_related_name.replace('dynamicl', 'dynamic_l')
         groups_by_category = {category.name: (items[0] if items else None) if category.single else items
                   for category, items in groups_by_category.items()
-                  if getattr(category, 'allow_' + self.__class__._meta.default_related_name)}
+                  if getattr(category, 'allow_' + related_name)}
         return groups_by_category
 
     def details_display(self, **kwargs):
@@ -268,8 +270,9 @@ class SpecificLocation(Location, models.Model):
 
     @property
     def external_url_label(self):
+        related_name = self.__class__._meta.default_related_name.replace('dynamicl', 'dynamic_l')
         for group in self.groups.all():
-            if group.icon and getattr(group.category, 'allow_' + self.__class__._meta.default_related_name):
+            if group.icon and getattr(group.category, 'allow_' + related_name):
                 return group.external_url_label
         return None
 
