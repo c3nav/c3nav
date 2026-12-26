@@ -279,17 +279,57 @@ class AltitudeAreaBuilder:
                                 from_i: int, level: str):
         # assign altitude markers to altitude areas
         logger.info(f'    - Assigning altitude markers...')
+
         for altitudemarker in altitudemarkers:
             matches = accessible_areas.intersections(unwrap_geom(altitudemarker.geometry))
+            # logger.info(
+            #     _(f'    - AltitudeMarker {altitudemarker.pk} {unwrap_geom(altitudemarker.geometry)} '
+            #       f'in Space #{altitudemarker.space_id} on Level {level} matches: {matches}')
+            # )
             if len(matches) == 1:
                 this_i = next(iter(matches))+from_i
                 if this_i not in self.area_altitudes:
                     self.area_altitudes[this_i] = float(altitudemarker.groundaltitude.altitude)
+
+                    """
+                    import matplotlib.pyplot as plt
+                    ax = plt.axes([0.05, 0.05, 0.85, 0.85])  # [left, bottom, width, height]
+                    from shapely.plotting import plot_polygon, plot_line
+                    plot_polygon(accessible_areas._dict[next(iter(matches))].geometry, ax, add_points=False, facecolor="#00000020", edgecolor="#00000000")
+                    # for cut in cuts:
+                    #     plot_line(cut, ax, add_points=False, color="#ff0000", linewidth=1)
+                    # for area in accessible_areas:
+                    #     plot_polygon(area, ax, add_points=False, facecolor="#0000ff50", edgecolor="#0000ff")
+                    # for area in obstacle_areas:
+                    #     plot_polygon(area, ax, add_points=False, facecolor="#009950", edgecolor="#009900")
+                    plt.show()
+                    """
+
+                    """logger.warning(
+                        _(f'Assign {altitudemarker.pk} {unwrap_geom(altitudemarker.geometry)} '
+                          f'in Space #{altitudemarker.space_id} on Level {level} '
+                          f'with altitude of: {self.area_altitudes[this_i]}.')
+                    )"""
                 else:
+                    """
+                    import matplotlib.pyplot as plt
+                    ax = plt.axes([0.05, 0.05, 0.85, 0.85])  # [left, bottom, width, height]
+                    from shapely.plotting import plot_polygon, plot_line
+                    plot_polygon(accessible_areas._dict[next(iter(matches))].geometry, ax, add_points=False,
+                                 facecolor="#00000020", edgecolor="#00000000")
+                    # for cut in cuts:
+                    #     plot_line(cut, ax, add_points=False, color="#ff0000", linewidth=1)
+                    # for area in accessible_areas:
+                    #     plot_polygon(area, ax, add_points=False, facecolor="#0000ff50", edgecolor="#0000ff")
+                    # for area in obstacle_areas:
+                    #     plot_polygon(area, ax, add_points=False, facecolor="#009950", edgecolor="#009900")
+                    plt.show()
+                    """
                     logger.warning(
                         _(f'AltitudeMarker {altitudemarker.pk} {unwrap_geom(altitudemarker.geometry)} '
                           f'in Space #{altitudemarker.space_id} on Level {level} '
-                          f'is on the same area as a different altitude marker.')
+                          f'is on the same area as a different altitude marker '
+                          f'(which has an altitude of: {self.area_altitudes[this_i]}.')
                     )
             elif len(matches) > 1:
                 logger.warning(
