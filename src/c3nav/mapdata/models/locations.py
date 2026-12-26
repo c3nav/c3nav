@@ -701,7 +701,7 @@ class Position(CustomLocationProxyMixin, models.Model):
 
     def details_display(self, **kwargs):
         return {
-            'id': self.pk,
+            'id': self.slug,
             'display': [
                 (_('Type'), self.__class__._meta.verbose_name),
                 (_('ID'), str(self.pk)),
