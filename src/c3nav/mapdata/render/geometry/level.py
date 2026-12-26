@@ -94,7 +94,7 @@ class SingleLevelGeometries(BaseLevelGeometries):
             holes = tuple(h.geometry for h in space.holes.all())
             if holes:
                 holes_geom = unary_union([unwrap_geom(h.geometry) for h in space.holes.all()])
-                walkable_geom = space.geometry.difference(holes_geom)
+                walkable_geom = geometry.difference(holes_geom)
                 holes_geom = space.geometry.intersection(holes_geom)
             else:
                 holes_geom = empty_geometry_collection
