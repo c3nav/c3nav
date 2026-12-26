@@ -3966,7 +3966,7 @@ class DataOverlay {
 
     const themeStyle = document.createElement('style');
     themeStyle.textContent = `
-    :root {
+    body {
         --color-theme-1: var(--color-40c3-${colors[0]});
         --color-theme-2: var(--color-40c3-${colors[1]});
         --color-theme-3: var(--color-40c3-${colors[2]});
