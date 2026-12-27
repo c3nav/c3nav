@@ -370,7 +370,7 @@ SSO_ENABLED = config.getboolean('sso', 'enabled', fallback=False)
 # Application definition
 
 INSTALLED_APPS = [
-    *(["daphne"] if DEBUG else []),
+    #*(["daphne"] if DEBUG else []),
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
