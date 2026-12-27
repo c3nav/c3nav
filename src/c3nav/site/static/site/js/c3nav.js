@@ -120,6 +120,9 @@ c3nav = {
     user_data: null,
     init: function () {
         c3nav.access_query = new URLSearchParams(window.location.search).get("access");
+        const refresh_query = new URLSearchParams(window.location.search).get('refresh');
+        c3nav.refresh_query = (refresh_query !== null && /^\d+$/.test(refresh_query)) ? refresh_query : null;
+        c3nav._group_dynamic_refresh_interval = c3nav._parse_refresh_interval(refresh_query);
 
         c3nav.load_material_symbols_if_needed();
         c3nav.load_searchable_locations();
@@ -904,11 +907,14 @@ c3nav = {
 
         if (!replace && c3nav._equal_states(old_state, state)) return;
 
-        const url = c3nav._build_state_url(state, c3nav.embed);
+        const refresh_param = c3nav.refresh_query ? ('refresh=' + c3nav.refresh_query) : '';
+        const url = c3nav._build_state_url(state, c3nav.embed) + (refresh_param ? ('?' + refresh_param) : '');
         const embed_link = $('.embed-link');
 
         if (embed_link.length) {
-            embed_link.attr('href', c3nav._build_state_url(state) + (c3nav.access_query ? ('?access=' + c3nav.access_query) : ''));
+            const embed_params = [c3nav.access_query ? ('access=' + c3nav.access_query) : '', refresh_param]
+                .filter(param => param).join('&');
+            embed_link.attr('href', c3nav._build_state_url(state) + (embed_params ? ('?' + embed_params) : ''));
         }
 
         c3nav.state = state;
@@ -2053,6 +2059,10 @@ c3nav = {
             c3nav._nearbyLayers[level_id].clearLayers()
         }
         c3nav._visible_map_locations = [];
+        // a new object on every update, so responses for an older update can be recognized and dropped
+        c3nav._group_dynamic_ctx = (c3nav._view === 'location' && destination && Array.isArray(destination.locations))
+            ? {group_id: destination.id, icon: null, markers: new Map()} : null;
+        c3nav._schedule_group_dynamic_refresh();
         if (origin) c3nav._merge_bounds(bounds, c3nav._add_location_to_map(origin, single ? c3nav.icons.default : c3nav.icons.origin));
         if (destination) c3nav._merge_bounds(bounds, c3nav._add_location_to_map(destination, single ? c3nav.icons.default : c3nav.icons.destination));
         const done = new Set();
@@ -2158,8 +2168,15 @@ c3nav = {
         // add a location to the map as a marker
         if (location.locations) {
             const bounds = {};
+            const ctx = c3nav._group_dynamic_ctx;
+            if (ctx && ctx.group_id === location.id) ctx.icon = icon;
             for (let i = 0; i < location.locations.length; i++) {
-                c3nav._merge_bounds(bounds, c3nav._add_location_to_map(c3nav.locations_by_id[location.locations[i]], icon, true));
+                const member = c3nav.locations_by_id[location.locations[i]];
+                if (ctx && ctx.group_id === location.id && member && member.locationtype === 'dynamiclocation') {
+                    c3nav._load_group_dynamic_member(ctx, member);
+                    continue;
+                }
+                c3nav._merge_bounds(bounds, c3nav._add_location_to_map(member, icon, true));
             }
             return bounds;
         }
@@ -2211,6 +2228,115 @@ c3nav = {
         const new_location = $.extend({}, orig_location, location);
         c3nav._locationinput_set(elem, new_location);
         return true;
+    },
+
+    _group_dynamic_ctx: null,
+    _dynamic_position_requests: new Map(),
+    _get_dynamic_position: function (id) {
+        // share a running request, update_map_locations runs twice on init
+        let request = c3nav._dynamic_position_requests.get(id);
+        if (!request) {
+            // give up after 15 seconds, so one hanging request does not stop the refresh
+            request = Promise.race([
+                c3nav_api.get(`map/positions/${id}/`).catch(() => null),
+                new Promise(resolve => window.setTimeout(() => resolve(null), 15000)),
+            ]).finally(() => c3nav._dynamic_position_requests.delete(id));
+            c3nav._dynamic_position_requests.set(id, request);
+        }
+        return request;
+    },
+    _load_group_dynamic_member: function (ctx, member) {
+        // add, move or remove the marker for a dynamic location that is a member of the group shown as location
+        return c3nav._get_dynamic_position(member.id).then(data => {
+            if (ctx !== c3nav._group_dynamic_ctx) return;
+            if (!data) return;  // request failed, keep the last known marker
+
+            const group = c3nav.locations_by_id[ctx.group_id];
+            const is_member = !!group && Array.isArray(group.locations) && group.locations.includes(member.id);
+            const point = data.point;
+            const available = is_member && data.id === member.id && data.available === true && Array.isArray(point)
+                && point.length === 3 && point.every(Number.isFinite) && c3nav._locationLayers[point[0]];
+            const old = ctx.markers.get(member.id);
+            if (!available) {
+                c3nav._remove_group_dynamic_marker(ctx, member.id);
+                return;
+            }
+
+            const location = $.extend({}, member, {
+                available: true,
+                point: point,
+                bounds: c3nav._is_valid_bounds(data.bounds) ? data.bounds : null,
+                subtitle: data.subtitle,
+                effective_icon: data.effective_icon || member.effective_icon,
+            });
+            delete location.elem;
+            location.elem = c3nav._build_location_html(location);
+
+            const layer = L.layerGroup();
+            const bounds = c3nav._add_location_to_map(location, ctx.icon, true, {[point[0]]: layer});
+            if (old && old.level === point[0]) {
+                // same level: move the existing marker, so an open popup stays open
+                // only if something changed, both pan the map back to an open popup
+                const marker = old.layer.getLayers()[0];
+                const fresh = layer.getLayers()[0];
+                if (!marker.getLatLng().equals(fresh.getLatLng())) marker.setLatLng(fresh.getLatLng());
+                const content = fresh.getPopup().getContent();
+                if (marker.getPopup().getContent() !== content) marker.setPopupContent(content);
+                return;
+            }
+            c3nav._remove_group_dynamic_marker(ctx, member.id);
+            layer.addTo(c3nav._locationLayers[point[0]]);
+            ctx.markers.set(member.id, {layer: layer, level: point[0]});
+            if (!old) c3nav._merge_bounds(c3nav._locationLayerBounds, bounds);
+        }).catch(e => console.error(e));
+    },
+    _is_valid_bounds: function (bounds) {
+        return Array.isArray(bounds) && bounds.length === 2 && bounds.every(
+            corner => Array.isArray(corner) && corner.length === 2 && corner.every(Number.isFinite));
+    },
+    _remove_group_dynamic_marker: function (ctx, id) {
+        const entry = ctx.markers.get(id);
+        if (!entry) return;
+        // remove it from the level layer too, or it comes back when the level is shown again
+        if (c3nav._locationLayers[entry.level]) c3nav._locationLayers[entry.level].removeLayer(entry.layer);
+        ctx.markers.delete(id);
+    },
+    _group_dynamic_refresh_interval: 30000,
+    _group_dynamic_refresh_timer: null,
+    _parse_refresh_interval: function (value) {
+        // ?refresh=<seconds>, 0 turns it off, 5 seconds to 1 day, default 30 seconds
+        if (value === null || !/^\d+$/.test(value)) return 30000;
+        const seconds = parseInt(value, 10);
+        return seconds === 0 ? 0 : Math.max(5, Math.min(86400, seconds)) * 1000;
+    },
+    _schedule_group_dynamic_refresh: function () {
+        window.clearTimeout(c3nav._group_dynamic_refresh_timer);
+        c3nav._group_dynamic_refresh_timer = null;
+        const ctx = c3nav._group_dynamic_ctx;
+        if (!ctx || !c3nav._group_dynamic_refresh_interval) return;
+        c3nav._group_dynamic_refresh_timer = window.setTimeout(
+            () => c3nav._refresh_group_dynamic_members(ctx), c3nav._group_dynamic_refresh_interval);
+    },
+    _refresh_group_dynamic_members: function (ctx) {
+        // reload the positions of all dynamic group members, the group membership might have changed too
+        if (ctx !== c3nav._group_dynamic_ctx) return;
+        window.clearTimeout(c3nav._group_dynamic_refresh_timer);
+        c3nav._group_dynamic_refresh_timer = null;
+        if (document.visibilityState === 'hidden') {
+            c3nav._schedule_group_dynamic_refresh();
+            return;
+        }
+        const group = c3nav.locations_by_id[ctx.group_id];
+        const member_list = (group && Array.isArray(group.locations)) ? group.locations : [];
+        const members = member_list.map(id => c3nav.locations_by_id[id])
+            .filter(member => member && member.locationtype === 'dynamiclocation');
+        const member_ids = new Set(members.map(member => member.id));
+        for (const id of Array.from(ctx.markers.keys())) {
+            if (!member_ids.has(id)) c3nav._remove_group_dynamic_marker(ctx, id);
+        }
+        Promise.all(members.map(member => c3nav._load_group_dynamic_member(ctx, member))).finally(() => {
+            if (ctx === c3nav._group_dynamic_ctx) c3nav._schedule_group_dynamic_refresh();
+        });
     },
 
     _location_geometry_loaded: function (data) {
@@ -2769,6 +2895,9 @@ c3nav = {
         c3nav.stopBLEScanning();
     },
     _resume: function () {
+        if (c3nav._group_dynamic_ctx && c3nav._group_dynamic_refresh_interval) {
+            c3nav._refresh_group_dynamic_members(c3nav._group_dynamic_ctx);
+        }
         if (c3nav._fetch_updates_timer === null) {
             console.info("c3nav._resume() -> fetch_updates");
             c3nav.fetch_updates();
