@@ -76,7 +76,7 @@ class LocalCacheProxy:
         self._prune()
 
     def clear(self):
-        self._items.set(OrderedDict())
+        self._items = OrderedDict()
 
 
 class RequestLocalCacheProxy(LocalCacheProxy):
