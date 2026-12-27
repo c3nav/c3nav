@@ -16,6 +16,7 @@ class LocalCacheProxy:
         self._maxsize = maxsize
         self._mapupdate = None
         self._items: OrderedDict = OrderedDict()
+        # todo: so, the next comment is very relevant, but only if there are multiple contexts in one worker
         # do not use a default of a dict, this can lead to same instance in different contexts
         # we don't particularly care about this for LocalCacheProxy,
         # but we DEFINITELY care about this for the local request cache.
