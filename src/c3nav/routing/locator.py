@@ -1241,7 +1241,7 @@ class Locator:
             peer = self.peers[peer_id]
             value = scan_data[peer_id]
             analysis.append(f"{tuple(round(float(i)/100, 2) for i in peer.xyz)}: "
-                            f"{value.distance:.2f} m (sd: {value.distance_sd:.2f} m) - {value.rssi} dB")
+                            f"{value.distance:.2f} m (sd: {(value.distance_sd or 0):.2f} m) - {value.rssi} dB")
             analysis.append(f" → result: {round(float(result_distance), 2):.2f} m"
                             f" ({value.distance-result_distance:+.1f} m)" +
                             (f" → correct: {correct_distance:.2f} m"
