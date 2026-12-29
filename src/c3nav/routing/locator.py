@@ -933,7 +933,7 @@ class Locator:
             knobs = RangeLocateKnobs()
 
         peer_ids = self._deduplicate_peer_ids(
-            tuple(i for i, item in scan_data.items() if i < len(self.xyz) and item.distance and item.distance > -5)
+            tuple(i for i, item in scan_data.items() if i < len(self.xyz) and item.distance and item.distance > -5 or item.rssi)
         )
 
         # ignore everything with distance over 75m
