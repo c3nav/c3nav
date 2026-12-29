@@ -5,7 +5,9 @@ from typing import Never
 
 import numpy as np
 from numpy.typing import NDArray
-from shapely.affinity import scale
+from shapely import unary_union
+from shapely.affinity import scale, translate
+from shapely.geometry.multipoint import MultiPoint
 
 from c3nav.mapdata.utils.cache import GeometryIndexed
 
@@ -300,7 +302,7 @@ class ZConvexVolume:
             squared = radius_squared - off ** 2
             if squared < 0:
                 self._clear()
-                return
+                return None, None
             relevant_radius = np.sqrt(squared)
 
         other_bounds = np.floor(
@@ -395,6 +397,9 @@ class ZConvexVolume:
             radius=radius / self.resolution,
         )
 
+        if new_bounds is None:
+            return EmptyZConvexVolume
+
         """this_end = self.offset[:2] + self.min_altitudes.shape
 
         radius_squared = np.ceil(radius ** 2)
@@ -443,6 +448,7 @@ class ZConvexVolume:
         #print("actual size of relative squared z", relative_z_squared.shape)
         #print("expected size from self.bounds", self.bounds[1] - self.bounds[0])
         #print("actual size of data", self.min_altitudes.shape)
+        #print(new_bounds, self.bounds)
         this_slice = tuple(
             slice(a, b) for a, b in (new_bounds-self.bounds[0]).transpose()[:2]
         )
@@ -509,19 +515,29 @@ class ZConvexVolume:
         #print("zavg", z/total)
         return np.array((x, y, z, total))
 
-    def get_max_xy_distance(self, xy) -> NDArray:
-        self.np.argwhere(self.min_altitudes != 0)
-        y = np.arange(self.bounds[0, 0], self.bounds[1, 0]+1, dtype=np.float)-(x*self.resolution)
-        x = np.arange(self.bounds[0, 1], self.bounds[1, 1]+1, dtype=np.float)-(x*self.resolution)
-        np.linalg.norm()
 
+
+    def get_max_xy_distance(self, xy) -> NDArray:
+        y = np.arange(self.bounds[0, 0], self.bounds[1, 0], dtype=float)-(xy[1]*self.resolution)
+        x = np.arange(self.bounds[0, 1], self.bounds[1, 1], dtype=float)-(xy[0]*self.resolution)
 
         y[y > 0] -= 1
         x[x > 0] -= 1
         y **= 2
         x **= 2
-        relative_z_squared = (radius_squared - y).reshape((-1, 1)) - x
-        pass
+
+        relative_z_squared = (y).reshape((-1, 1)) + x
+        return np.sqrt(np.max(relative_z_squared[self.min_altitudes != 0]))
+
+    def get_2d_poly(self):
+        xy = (np.argwhere(self.min_altitudes != 0) * self.resolution + self.bounds[0, :2])[:, ::-1]
+        points = MultiPoint(xy)
+        return unary_union((
+            points,
+            translate(points, xoff=self.resolution),
+            translate(points, yoff=self.resolution),
+            translate(points, xoff=self.resolution, yoff=self.resolution)
+        )).convex_hull
 
 
 EmptyZConvexVolume = ZConvexVolume()

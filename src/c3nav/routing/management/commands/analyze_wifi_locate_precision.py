@@ -14,6 +14,7 @@ from shapely.plotting import plot_polygon
 from c3nav.mapdata.models.geometry.space import RangingBeacon, BeaconMeasurement
 from c3nav.mapdata.utils.geometry import unwrap_geom
 from c3nav.routing.locator import Locator
+from shapely import prepared, hausdorff_distance
 
 
 class Command(BaseCommand):
@@ -28,7 +29,7 @@ class Command(BaseCommand):
         level_ap_lines: dict[int, list[tuple[tuple[int, int], tuple[int, int]]]] = {}
         level_correct_lines: dict[int, list[tuple[tuple[int, int], tuple[int, int]]]] = {}
         level_beacons: dict[int, list[tuple[int, int, int]]] = {}
-        accuracies: list[tuple[int, float, float, float, bool, bool]] = []
+        accuracies: list[tuple[int, float, float, float, bool, bool, float]] = []
 
         from c3nav.routing.router import Router
         router = Router.load()
@@ -80,24 +81,28 @@ class Command(BaseCommand):
                 accuracy = np.linalg.norm(offset_xyz)
                 accuracy_2d = np.linalg.norm(offset_xyz[:2])
                 accuracy_z = max(0.01, abs(result.xyz[2] - measurement.correct_xyz[2]))
-                level_locations[level_id].append((*result.xyz, accuracy, len(peer_xyzs)))
+                level_locations[level_id].append((*result.xyz, accuracy, len(peer_xyzs), result.precision))
 
                 point = Point(result.xyz[0] / 100, result.xyz[1] / 100)
 
+                polygon = result.volume.get_2d_poly()
                 if result.space is None:
                     located_level_id = router.level_id_for_xyz(
                         # -1.3m cause we assume people to be above ground
                         (result.xyz[0]/100, result.xyz[1]/100, result.xyz[2]/100 - (1.3 if result.dimensions == 3 else 0)),
                         restrictions=None, # yeah this is right
                     )
-                    new_level, new_point = locator.move_into_space(
-                        router=router, level=router.levels[located_level_id], point=point,
+                    new_level, new_point = locator.move_into_space_with_polygon(
+                        router=router, level=router.levels[located_level_id], point=point, polygon=polygon,
                         restrictions=(), max_space_distance=20,
                     )
                     located_level_id = new_level.id
                     point = new_point
                 else:
                     located_level_id = result.space.level_id
+
+                precision = hausdorff_distance(polygon, point) * 100
+                level_locations[level_id].append((*result.xyz, accuracy, len(peer_xyzs), precision))
 
                 if located_level_id == measurement.space.level_id:
                     level_correct = True
@@ -211,15 +216,17 @@ class Command(BaseCommand):
                 ax.plot(x, y, linestyle="dotted", linewidth=1, color=(0.7, 0.7, 0.7), alpha=0.5)
             for x, y, color in level_correct_lines[level_id]:
                 ax.arrow(x[1], y[1], x[0]-x[1], y[0]-y[1], linestyle="solid", linewidth=1, color=color)
-            ax.scatter(
-                x=locations[:, 0],
-                y=locations[:, 1],
-                c=locations[:, 3],
-                s=np.clip((locations[:, 4]-2)*5, 5, 100),
-                cmap=cmap_accuracy,
-                norm=norm_accuracy,
-                alpha=0.3,
-            )
+            if len(locations.shape) == 2:
+                ax.scatter(
+                    x=locations[:, 0],
+                    y=locations[:, 1],
+                    c=locations[:, 3],
+                    s=np.clip(locations[:, 5], 100, 10000),
+                    #s=np.clip((locations[:, 4]-2)*5, 5, 100),
+                    cmap=cmap_accuracy,
+                    norm=norm_accuracy,
+                    alpha=0.1,
+                )
             ax.set_title(str(level.title))
             ax.set_xlim(minx, maxx)
             ax.set_ylim(miny, maxy)

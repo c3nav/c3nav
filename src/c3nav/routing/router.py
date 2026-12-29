@@ -447,17 +447,32 @@ class Router:
             if self.spaces[space].geometry_prep.contains(point):
                 return self.spaces[space]
 
-        if level.space_index is not None:
-            space_ids = (
-                level.space_index.intersection(Point(point.x, point.y).buffer(max_distance))
-            ) - excluded_spaces
-
         spaces = (self.spaces[space] for space in space_ids if space not in excluded_spaces)
         spaces = ((space, space.geometry.distance(point)) for space in spaces)
         spaces = tuple((space, distance) for space, distance in spaces if distance < max_distance)
         if not spaces:
             return None
         return min(spaces, key=operator.itemgetter(1))[0]
+
+    def spaces_for_polygon(self, level: int, polygon: Polygon, restrictions, max_distance=20) -> list['RouterSpace']:
+        # todo: way better caching here, and for the rest of custom location description stuff
+        level = self.levels[level]
+        excluded_spaces = restrictions.spaces if restrictions else frozenset()
+
+        space_ids = (
+            level.spaces if level.space_index is None else level.space_index.intersection(polygon)
+        ) - excluded_spaces
+        spaces = [self.spaces[space] for space in space_ids]
+        spaces = [space for space in spaces if space.geometry_prep.intersects(polygon)]
+        if spaces:
+            return spaces
+
+        spaces = (self.spaces[space] for space in space_ids if space not in excluded_spaces)
+        spaces = ((space, space.geometry.distance(polygon)) for space in spaces)
+        spaces = tuple((space, distance) for space, distance in spaces if distance < max_distance)
+        if not spaces:
+            return []
+        return [min(spaces, key=operator.itemgetter(1))[0]]
 
     def altitude_for_point(self, space: int, point: PointCompatible) -> float:
         return self.spaces[space].altitudearea_for_point(point).get_altitude(point)

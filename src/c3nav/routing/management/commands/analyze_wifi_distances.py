@@ -9,7 +9,7 @@ from shapely import distance
 
 from c3nav.mapdata.models.geometry.space import RangingBeacon, BeaconMeasurement
 from c3nav.mapdata.utils.geometry import unwrap_geom
-from c3nav.routing.locator import Locator, TypedIdentifier
+from c3nav.routing.locator import Locator
 
 
 class Command(BaseCommand):
@@ -17,7 +17,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         locator = Locator.load()
-        identifier_to_beacon: dict[TypedIdentifier, int] = {}
+        identifier_to_beacon: dict[PeerIdentifier, int] = {}
         beacons: dict[int, RangingBeacon] = {}
         beacons_xyz: dict[int, np.typing.NDArray] = {}
         beacons_offsets: dict[int, list[float]] = {}
@@ -199,9 +199,9 @@ class Command(BaseCommand):
 
             #y_axis_i, y_axis_label, is_log = 1, "measured distance (m)", False
             #y_axis_i, y_axis_label, is_log = 3, "measured standard deviation (mm)", True
-            #y_axis_i, y_axis_label, is_log = 0, "correct distance (m)", False
+            y_axis_i, y_axis_label, is_log = 0, "correct distance (m)", False
             #y_axis_i, y_axis_label, is_log = 5, "correct distance z (m)", False
-            y_axis_i, y_axis_label, is_log = 6, "measurement inaccuracy (m, lower means too short)", True
+            #y_axis_i, y_axis_label, is_log = 6, "measurement inaccuracy (m, lower means too short)", True
             #y_axis_i, y_axis_label, is_log = 7, "measurement inaccuracy (%)", True
             #y_axis_i, y_axis_label, is_log = 8, "measured distance × standard deviation", True
             #y_axis_i, y_axis_label, is_log = 11, "distance from space that beacon is in (m)", False

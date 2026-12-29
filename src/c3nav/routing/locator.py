@@ -22,7 +22,7 @@ from django.conf import settings
 from numpy.typing import NDArray
 from pydantic.types import NonNegativeInt
 from pydantic_extra_types.mac_address import MacAddress
-from shapely import Point, prepared, Polygon, MultiPolygon, MultiPoint
+from shapely import Point, prepared, Polygon, MultiPolygon, MultiPoint, hausdorff_distance
 from shapely import voronoi_polygons
 from shapely.geometry import box
 from shapely.ops import nearest_points, unary_union
@@ -158,6 +158,7 @@ class ScanDataValue:
     ibeacon_range: Optional[float] = None
     distance: Optional[float] = None
     distance_sd: Optional[float] = None
+    distance_guess: bool = False
 
     @classmethod
     def average(cls, items: Sequence[Self]):
@@ -646,9 +647,16 @@ class Locator:
             for peer_id in peer_ids:
                 found = result.get(peer_id)
                 if not found:
-                    result[peer_id] = ScanDataValue(rssi=scan_value.rssi,
-                                                    distance=scan_value.distance,
-                                                    distance_sd=scan_value.distance_sd)
+                    if scan_value.distance is None:
+                        result[peer_id] = ScanDataValue(rssi=scan_value.rssi,
+                                                        distance=max(0, (0 - scan_value.rssi) - 45) ** 2 * 0.15 + 15+5,
+                                                        distance_sd=None,
+                                                        distance_guess=True)
+                    else:
+                        result[peer_id] = ScanDataValue(rssi=scan_value.rssi,
+                                                        distance=scan_value.distance,
+                                                        distance_sd=scan_value.distance_sd)
+
                 else:
                     found.rssi = max(found.rssi, scan_value.rssi)
                     if scan_value.distance and (not found.distance or found.distance > scan_value.distance):
@@ -732,6 +740,8 @@ class Locator:
             if stats:
                 increment_cache_key('apistats__locatemethod__range')
             return result
+
+        # locate range should now catch almost everything
 
         suggestions = result.suggested_peers
 
@@ -880,6 +890,32 @@ class Locator:
             level = router.levels[level.on_top_of_id]
         return level, new_point
 
+    def move_into_space_with_polygon(self, router: "Router", level: "Level", point: Point, polygon: Polygon, restrictions,
+                                     max_space_distance: int | float = 20,
+                                     drop_down_through_holes=False) -> tuple["Level", "Point"]:
+        spaces = router.spaces_for_polygon(level.pk, polygon, restrictions, max_distance=0)
+        if not spaces:
+            spaces = router.spaces_for_polygon(level.pk, polygon, restrictions, max_distance=max_space_distance)
+        if not spaces:
+            return None, None
+
+        level = None
+        for space in spaces:
+            if space.geometry_prep.intersects(point):
+                level = router.levels[space.level_id]
+                if level.on_top_of_id:
+                    return router.levels[level.on_top_of_id], point
+                return level, point
+
+        spaces = [(space, nearest_points(space.geometry, point)[0]) for space in spaces]
+        spaces = [(space, nearest_point, point.distance(nearest_point)) for space, nearest_point in spaces]
+
+        space, nearest_point, dist = min(spaces, key=itemgetter(2))
+        level = router.levels[space.level_id]
+        if level.on_top_of_id:
+            return router.levels[level.on_top_of_id], nearest_point
+        return level, nearest_point
+
     def _deduplicate_peer_ids(self, peer_ids: tuple[int, ...]) -> tuple[int, ...]:
         had_xyz = set()
         result = []
@@ -1022,14 +1058,13 @@ class Locator:
         remaining_indices = np.arange(0, len(np_ranges))
 
         # find range pairs that are too small, drop those spheres
-        # todo: maybe we can increase the radius a bit instead?
+
         too_small_pairs = peer_pair_distances - np_ranges.reshape((-1, 1)) - np_ranges.reshape((1, -1))
-        while (too_small := too_small_pairs[np.ix_(remaining_indices, remaining_indices)] > 0).any():
-            wrong_counter = Counter(chain.from_iterable(np.argwhere(too_small)))
-            i = wrong_counter.most_common()[0][0]
-            print("removing too small peer sphere:", relevant_xyz[remaining_indices[i]],
-                  "range:", np_ranges[remaining_indices[i]])
-            remaining_indices = np.delete(remaining_indices, i)
+        total_add = 0
+        add = np.max(too_small_pairs)
+        if add > 0:
+            total_add += add + 100
+            np_ranges += add + 100
 
         # find ranges that are soo big they are reduntant cause they encompass another sphere
         too_big_spheres = np.any((
@@ -1037,8 +1072,9 @@ class Locator:
             & (np_ranges.reshape((-1, 1)) + peer_pair_distances > np_ranges.reshape((1, -1)))
         )[np.ix_(remaining_indices, remaining_indices)], axis=1)
         for i in np.argwhere(too_big_spheres).flatten():
-            print("removing too big peer sphere:", relevant_xyz[remaining_indices[i]],
-                  "range:", np_ranges[remaining_indices[i]])
+            # print("removing too big peer sphere:", relevant_xyz[remaining_indices[i]],
+            #       "range:", np_ranges[remaining_indices[i]])
+            pass
         remaining_indices = np.delete(remaining_indices, too_big_spheres)
 
         if len(remaining_indices) < 3:
@@ -1087,35 +1123,50 @@ class Locator:
 
         # only use the remaining indices
 
-        peer_bounds = relevant_xyz.reshape((1, -1, 3)) + (np.array([-1, 1]).reshape((2, 1)) * np_ranges.reshape((1, -1))).reshape((2, -1, 1))
 
-        common_bounds = (np.array((
-            np.max(peer_bounds[0], axis=0),
-            np.min(peer_bounds[1], axis=0),
-        )) // 100) + np.array([0, 1]).reshape((2, 1))
 
-        peer_iter = iter(zip(relevant_xyz, np_ranges))
-        peer_xyz, range = next(peer_iter)
-        volume = ZConvexVolume.get_sphere(resolution=1, bounds=common_bounds, center=peer_xyz//100, radius=range/100)
+        for add in range(10):
+            peer_bounds = relevant_xyz.reshape((1, -1, 3)) + (np.array([-1, 1]).reshape((2, 1)) * np_ranges.reshape((1, -1))).reshape((2, -1, 1))
 
-        for peer_xyz, range in peer_iter:
-            volume.intersect_sphere(peer_xyz//100, range/100)
-            if not volume:
+            common_bounds = (np.array((
+                np.max(peer_bounds[0], axis=0),
+                np.min(peer_bounds[1], axis=0),
+            )) // 100) + np.array([0, 1]).reshape((2, 1))
+
+            peer_iter = iter(zip(relevant_xyz, np_ranges))
+            peer_xyz, range_val = next(peer_iter)
+            volume = ZConvexVolume.get_sphere(resolution=1, bounds=common_bounds, center=peer_xyz // 100,
+                                              radius=range_val / 100)
+            for peer_xyz, range_val in peer_iter:
+                volume.intersect_sphere(peer_xyz//100, range_val/100)
+                if not volume:
+                    break
+
+            if volume:
                 break
+            np_ranges += 200
+            total_add += 200
 
         if not volume:
+            print("fail")
             return None
 
         avg = volume.get_average()
         avg = avg[:3] / avg[3]
+
+        #max_dist = volume.get_max_xy_distance(avg[:2])
+        #print("max_dist", max_dist)
+
+
 
         return RawRangeLocatorResult(
             np_peer_ids=np_peer_ids,
             np_ranges=np.hstack((relevant_xyz, np_ranges)),
             dimensions=3,
             xyz=cast(tuple[int, int, int], tuple(int(i) for i in avg*100)),
-            precision=10,  # todo: determine this for real
+            precision=None,
             space=None,
+            volume=volume,
         )
 
     def raw_locate_range(self, scan_data: ScanData, debug=settings.DEBUG,
@@ -1198,9 +1249,10 @@ class Locator:
                              f" → {correct_distance-result_distance:+.1f} m" if correct_distance is not None else ""))
 
         # if we are outside a space, let's move the user into the space
+        polygon = result.volume.get_2d_poly()
         if result.space is None or result.space.id in restrictions.spaces:
-            new_level, new_point = self.move_into_space(
-                router=router, level=level, point=point,
+            new_level, new_point = self.move_into_space_with_polygon(
+                router=router, level=level, point=point, polygon=polygon,
                 restrictions=restrictions, max_space_distance=20,
             )
         else:
@@ -1211,7 +1263,8 @@ class Locator:
             point = new_point
 
             # point may have been moved so we need to update the precision too
-            result.precision = round(result.precision + np.linalg.norm((new_point.x-point.x, new_point.y-point.y)), 2)
+
+        precision = round(hausdorff_distance(polygon, point), 2)
 
         # create location
         location = CustomLocation(
@@ -1289,7 +1342,7 @@ class Locator:
             location=location,
             suggested_peers=suggestions,
             analysis=analysis,
-            precision=result.precision,
+            precision=precision,
         )
 
 
