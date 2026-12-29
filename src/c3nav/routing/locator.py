@@ -1077,9 +1077,11 @@ class Locator:
             pass
         remaining_indices = np.delete(remaining_indices, too_big_spheres)
 
-        if len(remaining_indices) < 3:
-            # todo: well, what if we didn't discard not-so-helpful peers?
-            return None
+        # todo: maybe bring this back sometime
+        #if len(remaining_indices) < 3:
+        #    # todo: well, what if we didn't discard not-so-helpful peers?
+        #    print("giving up")
+        #    return None
 
         # remove ranges that we didn't like
         np_ranges = np_ranges[remaining_indices]
@@ -1265,6 +1267,10 @@ class Locator:
             # point may have been moved so we need to update the precision too
 
         precision = round(hausdorff_distance(polygon, point), 2)
+        if not self._deduplicate_peer_ids(
+            tuple(i for i, item in scan_data.items() if i < len(self.xyz) and item.distance)
+        ):
+            precision = min(precision, 30)
 
         # create location
         location = CustomLocation(
