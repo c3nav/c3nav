@@ -18,17 +18,10 @@
   "commitMessagePrefix": "⬆️",
   "commitMessageTopic": "{{depName}}",
   "enabledManagers": [
-    "pip_requirements",
     "dockerfile",
     "gitlabci",
     "custom.regex"
   ],
-  "pip_requirements": {
-    "managerFilePatterns": [
-      "/(^|/)[\\w-]*requirements(-\\w+)?\\.(txt|pip)$/",
-      "/^src/requirements/\\w+\\.(txt|pip)$/"
-    ]
-  },
   "customManagers": [
     {
       "customType": "regex",
@@ -80,61 +73,6 @@
       ],
       "automerge": true,
       "automergeType": "branch"
-    },
-    {
-      "groupName": "python development dependencies",
-      "matchFileNames": [
-        "src/requirements/dev.txt"
-      ]
-    },
-    {
-      "groupName": "python metrics dependencies",
-      "matchFileNames": [
-        "src/requirements/metrics.txt"
-      ]
-    },
-    {
-      "groupName": "python postgres dependencies",
-      "matchFileNames": [
-        "src/requirements/postgres.txt"
-      ]
-    },
-    {
-      "groupName": "python production dependencies",
-      "matchFileNames": [
-        "src/requirements/production.txt"
-      ]
-    },
-    {
-      "groupName": "python redis dependencies",
-      "matchFileNames": [
-        "src/requirements/redis.txt"
-      ]
-    },
-    {
-      "groupName": "python rsvg dependencies",
-      "matchFileNames": [
-        "src/requirements/rsvg.txt",
-        "src/requirements/rsvg-pygobject.txt"
-      ]
-    },
-    {
-      "groupName": "python sso dependencies",
-      "matchFileNames": [
-        "src/requirements/sso.txt"
-      ]
-    },
-    {
-      "groupName": "python ASGI server dependencies",
-      "matchFileNames": [
-        "src/requirements/server-asgi.txt"
-      ]
-    },
-    {
-      "groupName": "python tile-server dependencies",
-      "matchFileNames": [
-        "src/requirements-tileserver.txt"
-      ]
     }
   ],
   "lockFileMaintenance": {
