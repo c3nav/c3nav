@@ -67,6 +67,7 @@ class TileServer:
                 raise Exception('The C3NAV_TILE_SECRET_FILE (%s) does not exist.' % tile_secret_file)
 
         self.reload_interval = int(os.environ.get('C3NAV_RELOAD_INTERVAL', 60))
+        self.readiness_interval = int(os.environ.get('C3NAV_READINESS_INTERVAL', self.reload_interval * 3))
 
         self.http_auth = os.environ.get('C3NAV_HTTP_AUTH', None)
         if self.http_auth:
@@ -230,7 +231,7 @@ class TileServer:
             error = True
             text = b'memcached error'
         else:
-            if last_check is None or last_check <= (time.time() - self.reload_interval * 3):
+            if last_check is None or last_check <= (time.time() - self.readiness_interval):
                 error = True
                 if last_check:
                     text = f'last successful cache package check was {time.time() - last_check}s ago.'.encode('utf-8')

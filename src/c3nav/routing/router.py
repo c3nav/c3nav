@@ -217,6 +217,8 @@ class Router:
                                 edge=RouterEdge.create(from_node=fallback_node, to_node=nearest_node, waytype=0)
                             )
 
+                cls.build_space_indexes(space, areas, pois)
+
                 for poi in space_obj.pois.all():
                     for group in poi.groups.all():
                         groups.setdefault(group.pk, RouterGroup()).pois.add(poi.pk)
@@ -331,15 +333,23 @@ class Router:
     def build_indexes(self):
         # can't be precalculated because of this bug: https://github.com/Toblerity/rtree/issues/87
         for level_id, level in self.levels.items():
+            level.space_index = Index()
             for space_id in level.spaces:
                 space = self.spaces[space_id]
                 level.space_index.insert(space_id, space.geometry)
-                for area_id in space.areas:
-                    space.areas_index.insert(area_id, self.areas[area_id].geometry)
-                for poi_id in space.pois:
-                    space.pois_index.insert(poi_id, self.pois[poi_id].geometry)
-                for i, altitudearea in enumerate(space.altitudeareas):
-                    space.altitudeareas_index.insert(i, altitudearea.geometry)
+                self.build_space_indexes(space, self.areas, self.pois)
+
+    @staticmethod
+    def build_space_indexes(space, areas, pois):
+        space.areas_index = Index()
+        space.pois_index = Index()
+        space.altitudeareas_index = Index()
+        for area_id in space.areas:
+            space.areas_index.insert(area_id, areas[area_id].geometry)
+        for poi_id in space.pois:
+            space.pois_index.insert(poi_id, pois[poi_id].geometry)
+        for i, altitudearea in enumerate(space.altitudeareas):
+            space.altitudeareas_index.insert(i, altitudearea.geometry)
 
     @classmethod
     def build_filename(cls, update):
@@ -437,17 +447,32 @@ class Router:
             if self.spaces[space].geometry_prep.contains(point):
                 return self.spaces[space]
 
-        if level.space_index is not None:
-            space_ids = (
-                level.space_index.intersection(Point(point.x, point.y).buffer(max_distance))
-            ) - excluded_spaces
-
         spaces = (self.spaces[space] for space in space_ids if space not in excluded_spaces)
         spaces = ((space, space.geometry.distance(point)) for space in spaces)
         spaces = tuple((space, distance) for space, distance in spaces if distance < max_distance)
         if not spaces:
             return None
         return min(spaces, key=operator.itemgetter(1))[0]
+
+    def spaces_for_polygon(self, level: int, polygon: Polygon, restrictions, max_distance=20) -> list['RouterSpace']:
+        # todo: way better caching here, and for the rest of custom location description stuff
+        level = self.levels[level]
+        excluded_spaces = restrictions.spaces if restrictions else frozenset()
+
+        space_ids = (
+            level.spaces if level.space_index is None else level.space_index.intersection(polygon)
+        ) - excluded_spaces
+        spaces = [self.spaces[space] for space in space_ids]
+        spaces = [space for space in spaces if space.geometry_prep.intersects(polygon)]
+        if spaces:
+            return spaces
+
+        spaces = (self.spaces[space] for space in space_ids if space not in excluded_spaces)
+        spaces = ((space, space.geometry.distance(polygon)) for space in spaces)
+        spaces = tuple((space, distance) for space, distance in spaces if distance < max_distance)
+        if not spaces:
+            return []
+        return [min(spaces, key=operator.itemgetter(1))[0]]
 
     def altitude_for_point(self, space: int, point: PointCompatible) -> float:
         return self.spaces[space].altitudearea_for_point(point).get_altitude(point)
@@ -666,7 +691,12 @@ class BaseRouterProxy(Generic[RouterProxiedType]):
 @dataclass
 class RouterLevel(BaseRouterProxy[Level]):
     spaces: set[int] = field(default_factory=set)
-    space_index: Index = field(default_factory=Index)
+    space_index: Index | None = None
+
+    def __getstate__(self):
+        result = self.__dict__.copy()
+        result.pop('space_index', None)
+        return result
 
 
 @dataclass
@@ -677,16 +707,27 @@ class RouterSpace(BaseRouterProxy[Space]):
     leave_descriptions: dict[int, Promise] = field(default_factory=dict)
     cross_descriptions: dict[tuple[int, int], Promise] = field(default_factory=dict)
 
-    areas_index: Index = field(default_factory=Index)
-    pois_index: Index = field(default_factory=Index)
-    altitudeareas_index: Index = field(default_factory=Index)
+    areas_index: Index | None = None
+    pois_index: Index | None = None
+    altitudeareas_index: Index | None = None
+
+    def __getstate__(self):
+        result = self.__dict__.copy()
+        result.pop('areas_index', None)
+        result.pop('pois_index', None)
+        result.pop('altitudeareas_index', None)
+        result.pop('geometry_prep', None)
+        return result
 
     def altitudearea_for_point(self, point: PointCompatible):
         point = Point(point.x, point.y)
         if not self.altitudeareas:
             raise LocationUnreachable
         if len(self.altitudeareas) > 0:
-            altitudeareas = tuple(self.altitudeareas[i] for i in self.altitudeareas_index.intersection(point))
+            altitudeareas = (
+                self.altitudeareas if self.altitudeareas_index is None else
+                tuple(self.altitudeareas[i] for i in self.altitudeareas_index.intersection(point))
+            )
             for area in altitudeareas:
                 if area.geometry_prep.intersects(point):
                     return area

@@ -15,18 +15,15 @@ class LocalCacheProxy:
     def __init__(self, maxsize=128):
         self._maxsize = maxsize
         self._mapupdate = None
-        self._items: ContextVar[OrderedDict] = ContextVar("cache items")
+        self._items: OrderedDict = OrderedDict()
+        # todo: so, the next comment is very relevant, but only if there are multiple contexts in one worker
         # do not use a default of a dict, this can lead to same instance in different contexts
         # we don't particularly care about this for LocalCacheProxy,
         # but we DEFINITELY care about this for the local request cache.
         # Most importantly, this is why the clear function always sets a new dictionary to be extra sure.
 
     def _get_items(self):
-        try:
-            return self._items.get()
-        except LookupError:
-            self.clear()
-            return self._items.get()
+        return self._items
 
     def get(self, key, default=None):
         if self._mapupdate is None:
@@ -76,7 +73,7 @@ class LocalCacheProxy:
         self._prune()
 
     def clear(self):
-        self._items.set(OrderedDict())
+        self._items = OrderedDict()
 
 
 class RequestLocalCacheProxy(LocalCacheProxy):
